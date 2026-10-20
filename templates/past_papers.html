@@ -21,6 +21,7 @@
   <form method="GET" class="filter-bar" style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:24px">
     <input name="subject" value="{{ subject }}" placeholder="Subject name..." class="form-input" style="flex:1;min-width:160px">
     <input name="course_code" value="{{ course_code }}" placeholder="Course code e.g. CSC270" class="form-input" style="flex:1;min-width:140px">
+    <input name="instructor_name" value="{{ instructor_name }}" placeholder="Instructor e.g. Dr. Ahmed" class="form-input" style="flex:1;min-width:160px">
     <select name="exam_type" class="form-select" style="flex:1;min-width:120px">
       <option value="">All Types</option>
       <option value="Mid" {% if exam_type=='Mid' %}selected{% endif %}>Midterm</option>
@@ -60,6 +61,11 @@
         <p style="font-size:13px;color:#6b7280;margin:0 0 14px">
           <i class="fas fa-user" style="margin-right:4px"></i> {{ p.uploaded_by }}
           &nbsp;·&nbsp; <i class="fas fa-clock"></i> {{ p.created_at.strftime('%d %b %Y') if p.created_at else '' }}
+          {% if p.instructor_name %}
+          <br><i class="fas fa-chalkboard-teacher" style="margin-right:4px;color:#4F46E5"></i>
+          <a href="{{ url_for('new_features.past_papers', instructor_name=p.instructor_name) }}"
+             style="color:#4F46E5;font-weight:600">{{ p.instructor_name }}</a>
+          {% endif %}
         </p>
         {% if p.file_url %}
         <a href="{{ p.file_url }}" target="_blank" class="btn-primary" style="width:100%;text-align:center;display:block">
@@ -76,7 +82,7 @@
   {% if total_pages > 1 %}
   <div style="display:flex;justify-content:center;align-items:center;gap:8px;margin-top:32px;flex-wrap:wrap">
     {% if page > 1 %}
-    <a href="{{ url_for('new_features.past_papers', subject=subject, course_code=course_code, exam_type=exam_type, exam_year=exam_year, page=page-1) }}"
+    <a href="{{ url_for('new_features.past_papers', subject=subject, course_code=course_code, exam_type=exam_type, exam_year=exam_year, instructor_name=instructor_name, page=page-1) }}"
        class="btn-secondary" style="padding:8px 16px;border-radius:8px;font-size:14px">
       <i class="fas fa-chevron-left"></i> Prev
     </a>
@@ -86,7 +92,7 @@
       {% if pg == page %}
       <span style="background:#4F46E5;color:#fff;padding:8px 14px;border-radius:8px;font-weight:700;font-size:14px">{{ pg }}</span>
       {% elif pg == 1 or pg == total_pages or (pg >= page - 2 and pg <= page + 2) %}
-      <a href="{{ url_for('new_features.past_papers', subject=subject, course_code=course_code, exam_type=exam_type, exam_year=exam_year, page=pg) }}"
+      <a href="{{ url_for('new_features.past_papers', subject=subject, course_code=course_code, exam_type=exam_type, exam_year=exam_year, instructor_name=instructor_name, page=pg) }}"
          style="padding:8px 14px;border-radius:8px;font-size:14px;color:#4F46E5;text-decoration:none;border:1px solid #e5e7eb">{{ pg }}</a>
       {% elif pg == 2 or pg == total_pages - 1 %}
       <span style="color:#9ca3af">…</span>
@@ -94,7 +100,7 @@
     {% endfor %}
 
     {% if page < total_pages %}
-    <a href="{{ url_for('new_features.past_papers', subject=subject, course_code=course_code, exam_type=exam_type, exam_year=exam_year, page=page+1) }}"
+    <a href="{{ url_for('new_features.past_papers', subject=subject, course_code=course_code, exam_type=exam_type, exam_year=exam_year, instructor_name=instructor_name, page=page+1) }}"
        class="btn-secondary" style="padding:8px 16px;border-radius:8px;font-size:14px">
       Next <i class="fas fa-chevron-right"></i>
     </a>

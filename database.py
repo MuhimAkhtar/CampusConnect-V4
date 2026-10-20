@@ -36,6 +36,7 @@ def get_db():
             db.past_papers.create_index([("created_at", -1)])
             db.past_papers.create_index([("subject", 1)])
             db.past_papers.create_index([("course_code", 1)])
+            db.past_papers.create_index([("instructor_name", 1)])
         except:
             pass
         _indexes_created = True

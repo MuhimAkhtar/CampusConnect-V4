@@ -17,17 +17,19 @@ def get_user(db, uid):
 def past_papers():
     db = get_db()
     from database import get_users_batch
-    subject     = request.args.get('subject','')
-    course_code = request.args.get('course_code','')
-    exam_type   = request.args.get('exam_type','')
-    exam_year   = request.args.get('exam_year','')
-    page        = request.args.get('page', 1, type=int)
-    per_page    = 30
+    subject         = request.args.get('subject','')
+    course_code     = request.args.get('course_code','')
+    exam_type       = request.args.get('exam_type','')
+    exam_year       = request.args.get('exam_year','')
+    instructor_name = request.args.get('instructor_name','')
+    page            = request.args.get('page', 1, type=int)
+    per_page        = 30
 
     q = {}
-    if subject:     q['subject']     = {'$regex': subject, '$options': 'i'}
-    if course_code: q['course_code'] = {'$regex': course_code, '$options': 'i'}
-    if exam_type:   q['exam_type']   = exam_type
+    if subject:         q['subject']         = {'$regex': subject,         '$options': 'i'}
+    if course_code:     q['course_code']     = {'$regex': course_code,     '$options': 'i'}
+    if exam_type:       q['exam_type']       = exam_type
+    if instructor_name: q['instructor_name'] = {'$regex': instructor_name, '$options': 'i'}
     if exam_year:
         try: q['exam_year'] = int(exam_year)
         except: pass
@@ -51,21 +53,23 @@ def past_papers():
     for p in docs:
         u = users_map.get(p['user_id'])
         papers.append({
-            'id':          str(p['_id']),
-            'subject':     p.get('subject',''),
-            'course_code': p.get('course_code',''),
-            'exam_year':   p.get('exam_year',''),
-            'exam_type':   p.get('exam_type',''),
-            'semester':    p.get('semester',''),
-            'file_url':    p.get('file_url',''),
-            'uploaded_by': u['full_name'] if u else 'Unknown',
-            'created_at':  p.get('created_at'),
+            'id':              str(p['_id']),
+            'subject':         p.get('subject',''),
+            'course_code':     p.get('course_code',''),
+            'exam_year':       p.get('exam_year',''),
+            'exam_type':       p.get('exam_type',''),
+            'semester':        p.get('semester',''),
+            'file_url':        p.get('file_url',''),
+            'uploaded_by':     u['full_name'] if u else 'Unknown',
+            'created_at':      p.get('created_at'),
+            'instructor_name': p.get('instructor_name',''),
         })
 
     from flask import make_response
     resp = make_response(render_template('past_papers.html', papers=papers,
                            subject=subject, course_code=course_code,
                            exam_type=exam_type, exam_year=exam_year,
+                           instructor_name=instructor_name,
                            page=page, total_pages=total_pages, total=total,
                            unread=get_unread_count()))
     
@@ -93,14 +97,15 @@ def upload_paper():
         try: year = int(request.form.get('exam_year', datetime.utcnow().year))
         except: year = datetime.utcnow().year
         db.past_papers.insert_one({
-            'user_id':     session['user_id'],
-            'subject':     request.form.get('subject','').strip(),
-            'course_code': request.form.get('course_code','').strip().upper(),
-            'exam_year':   year,
-            'exam_type':   request.form.get('exam_type','Mid'),
-            'semester':    request.form.get('semester','').strip(),
-            'file_url':    file_url,
-            'created_at':  datetime.utcnow()
+            'user_id':         session['user_id'],
+            'subject':         request.form.get('subject','').strip(),
+            'course_code':     request.form.get('course_code','').strip().upper(),
+            'exam_year':       year,
+            'exam_type':       request.form.get('exam_type','Mid'),
+            'semester':        request.form.get('semester','').strip(),
+            'instructor_name': request.form.get('instructor_name','').strip(),
+            'file_url':        file_url,
+            'created_at':      datetime.utcnow()
         })
         flash('Past paper uploaded successfully!','success')
         return redirect(url_for('new_features.past_papers'))
