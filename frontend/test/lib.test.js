@@ -48,6 +48,6 @@ test("marks needed in the terminal", () => {
 test("merit", () => { assert.equal(merit(80, 70, 60).total, 66); assert.equal(merit(500, -5, "x").total, 10); });
 
 test("every course code has a building in the 3D campus", () => {
-  assert.deepEqual(["CSC241", "csc-102", "EE241", "MTH104", "HUM112", "MGT101", "", null].map(placeOf), ["b1", "b1", "b2", "b2", "b3", "b3", "b3", "b3"]);
+  assert.deepEqual(["CSC241", "csc-102", "EE241", "CPE342", "CSE305", "CSC-232-CSC-432", "MTH104", "HUM 120", "MGT101", "", null].map(placeOf), ["b2", "b2", "b1", "b1", "b2", "b2", "b3", "b3", "b3", "b3", "b3"]);
   assert.equal(new Set(PLACES.map((p) => p.id)).size, 5);
 });

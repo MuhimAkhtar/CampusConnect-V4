@@ -310,7 +310,8 @@ export function startIslamabad(canvas, { calm, campus: ask }) {
   }
   function frame(ms) {
     loop = requestAnimationFrame(frame);
-    const dt = Math.min(0.1, Math.max(0, (ms - last) / 1000)); // the first frame can carry a time before the start last = ms;
+    const dt = Math.min(0.1, Math.max(0, (ms - last) / 1000)); // the first frame can carry a time before the start
+    last = ms;
     now += (goal - now) * (1 - Math.exp(-dt * 6)); sway += (mouse - sway) * (1 - Math.exp(-dt * 3));
     draw(ms / 1000, dt);
     slow += dt; // a weak phone gets fewer pixels, not a slow page
@@ -320,7 +321,7 @@ export function startIslamabad(canvas, { calm, campus: ask }) {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.fov = camera.aspect < 1 ? lerp(74, 48, Math.max(0, (camera.aspect - 0.45) / 0.55)) : 44; camera.updateProjectionMatrix();
-    if (!loop) draw(0);
+    draw(loop ? last / 1000 : 0); // a new size empties the canvas, so fill it at once
   }
   const run = () => { const on = seen && !document.hidden && !calm; if (on && !loop) { last = performance.now(); loop = requestAnimationFrame(frame); } else if (!on && loop) { cancelAnimationFrame(loop); loop = 0; } };
   const point = (e) => { if (e.pointerType === "mouse") mouse = e.clientX / innerWidth - 0.5; };

@@ -1,9 +1,9 @@
 // Which papers live in which building of the 3D campus. Papers are sorted by the letters of the course code.
-// This is our own shelf order, not an official list of departments. Change it here and the whole page follows.
+// The departments per block come from a student on campus. Codes that no block lists go to Block 3.
 export const PLACES = [
-  { id: "b1", name: "Academic Block 1", about: "Computing and software", codes: ["CSC", "CSE", "CS", "SE", "SWE", "AIC", "AI", "DSC", "CYC", "IT"] },
-  { id: "b2", name: "Academic Block 2", about: "Engineering, maths and sciences", codes: ["CPE", "EE", "EEE", "ECE", "MTH", "PHY", "STA", "CHM", "BIO"] },
-  { id: "b3", name: "Academic Block 3", about: "Humanities, business and the rest", codes: [] },
+  { id: "b1", name: "Academic Block 1", about: "Electrical and computer engineering", codes: ["EE", "EEE", "ELE", "ECE", "ECI", "CPE", "CE"] },
+  { id: "b2", name: "Academic Block 2", about: "CS, software, AI, cyber security, data science, arts and architecture", codes: ["CSC", "CSE", "CS", "SE", "SWE", "AIC", "AI", "DSC", "CYC", "IT", "ARC", "ARCH", "ART", "DES"] },
+  { id: "b3", name: "Academic Block 3", about: "BBA, maths, accounting and finance, bioinformatics and more", codes: [] },
   { id: "library", name: "Library", about: "Every paper, A to Z" },
   { id: "upload", name: "Share a paper", about: "Drop a PDF, help a junior" },
 ];
