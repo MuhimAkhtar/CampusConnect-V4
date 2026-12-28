@@ -97,10 +97,12 @@ class Auth(Base):
         self.assertIsNone(old.get('/api/auth/me').json['user'])
         self.assertEqual(self.post(self.client(), '/api/auth/login', email=old.email, password='brandnewpass').status_code, 200)
 
-    def test_forgot_does_not_reveal_accounts(self):
+    def test_forgot_tells_when_there_is_no_account(self):
         a = self.user('Real')
-        one, two = self.post(self.client(), '/api/auth/forgot', email=a.email), self.post(self.client(), '/api/auth/forgot', email='ghost@gmail.com')
-        self.assertEqual((one.status_code, set(one.json)), (two.status_code, set(two.json)))
+        self.assertEqual(self.post(self.client(), '/api/auth/forgot', email=a.email).status_code, 200)
+        ghost = self.post(self.client(), '/api/auth/forgot', email='ghost@gmail.com')
+        self.assertEqual(ghost.status_code, 404)
+        self.assertIn('No account', ghost.json['error'])
         self.assertEqual(len(self.mails), 1)
 
     def test_login_limit(self):

@@ -151,8 +151,10 @@ def forgot():
     email = read_email()
     slow_down(email)
     user = get_db().users.find_one({'email': email})
-    # Same answer for an unknown email, so nobody can test who has an account
-    start_code('reset', email, user['full_name'] if user else '', deliver=bool(user))
+    # Say it plainly. Students waited for a code that never came, and the sign up form tells the same anyway.
+    if not user:
+        raise ApiError('No account uses this email. Check the spelling, or try your other email (COMSATS or Gmail).', 404)
+    start_code('reset', email, user['full_name'])
     return jsonify(email=email)
 
 

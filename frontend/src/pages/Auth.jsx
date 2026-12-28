@@ -64,7 +64,7 @@ function Code({ onFull }) {
 function Resend() {
   const { toast, fail } = useStore(), [left, setLeft] = useState(45);
   useEffect(() => { if (left <= 0) return; const t = setTimeout(() => setLeft(left - 1), 1000); return () => clearTimeout(t); }, [left]);
-  return <p className="mt-5 text-mute">Nothing yet? Look in spam or junk. {left > 0 ? `New code in ${left}s.` : <button className="link" onClick={async () => { try { await api("/auth/resend", { method: "POST" }); setLeft(45); toast("New code sent"); } catch (e) { fail(e); } }}>Send a new code</button>}</p>;
+  return <p className="mt-5 text-mute">Nothing yet? Look in spam or junk, and use the newest code. {left > 0 ? `New code in ${left}s.` : <button className="link" onClick={async () => { try { await api("/auth/resend", { method: "POST" }); setLeft(45); toast("New code sent"); } catch (e) { fail(e); } }}>Send a new code</button>}</p>;
 }
 export function Verify() {
   const { state } = useLocation(), { signedIn, toast } = useStore();
@@ -73,10 +73,10 @@ export function Verify() {
 }
 export function Forgot() {
   const nav = useNavigate();
-  return <Frame title="Forgot your password?" sub="We will email you a code to set a new one."><Form to="/auth/forgot" button="Send code" onDone={({ email }) => nav("/reset-password", { state: { email } })}><Field label="Email" name="email" type="email" autoComplete="email" required /></Form><p className="mt-5"><Link className="link" to="/login">Back to log in</Link></p></Frame>;
+  return <Frame title="Forgot your password?" sub="Write the email you signed up with. We will send a code to it."><Form to="/auth/forgot" button="Send code" onDone={({ email }) => nav("/reset-password", { state: { email } })}><Field label="Email" name="email" type="email" autoComplete="email" required /></Form><p className="mt-5"><Link className="link" to="/login">Back to log in</Link></p></Frame>;
 }
 export function Reset() {
   const { state } = useLocation(), { toast } = useStore(), nav = useNavigate();
   if (!state?.email) return <Navigate to="/forgot-password" replace />;
-  return <Frame title="Set a new password" sub={`If ${state.email} has an account, a code is in its inbox.`}><Form to="/auth/reset" button="Save new password" onDone={() => { toast("Password changed. Please log in."); nav("/login"); }}><Code /><Password fresh label="New password" /></Form><Resend /></Frame>;
+  return <Frame title="Set a new password" sub={`We sent 6 digits to ${state.email}. They work for 10 minutes.`}><Form to="/auth/reset" button="Save new password" onDone={() => { toast("Password changed. Please log in."); nav("/login"); }}><Code /><Password fresh label="New password" /></Form><Resend /></Frame>;
 }
