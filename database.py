@@ -1,68 +1,66 @@
-from pymongo import MongoClient, ASCENDING, DESCENDING
-from dotenv import load_dotenv
-from bson import ObjectId
+"""MongoDB connection, shared by every request."""
 import os
+
+from bson import ObjectId
+from bson.errors import InvalidId
+from dotenv import load_dotenv
+from pymongo import ASCENDING, DESCENDING, MongoClient
+from pymongo.errors import PyMongoError
 
 load_dotenv()
 
-MONGO_URI = os.environ.get('MONGO_URI', 'mongodb://localhost:27017/campusconnect')
-
 _client = None
-_indexes_created = False
+_indexes_ready = False
 
-def get_client():
-    global _client
-    if _client is None:
-        _client = MongoClient(
-            MONGO_URI,
-            maxPoolSize=5,
-            serverSelectionTimeoutMS=5000,
-            connectTimeoutMS=5000,
-            socketTimeoutMS=10000,
-            retryWrites=True,
-        )
-    return _client
 
 def get_db():
-    """Return the campusconnect database."""
-    global _indexes_created
-    client = get_client()
-    db = client.get_database('campusconnect')
-    
-    # Ensure TTL index only once per cold start, not on every request
-    if not _indexes_created:
-        try:
-            db.signup_attempts.create_index("created_at", expireAfterSeconds=900)
-            db.past_papers.create_index([("created_at", -1)])
-            db.past_papers.create_index([("subject", 1)])
-            db.past_papers.create_index([("course_code", 1)])
-            db.past_papers.create_index([("instructor_name", 1)])
-        except:
-            pass
-        _indexes_created = True
-        
+    global _client, _indexes_ready
+    if _client is None:
+        _client = MongoClient(
+            os.environ.get('MONGO_URI', 'mongodb://localhost:27017/campusconnect'),
+            maxPoolSize=5, serverSelectionTimeoutMS=5000, connectTimeoutMS=5000,
+            socketTimeoutMS=10000, retryWrites=True)
+    db = _client.get_database(os.environ.get('MONGO_DB', 'campusconnect'))
+    if not _indexes_ready:
+        _indexes_ready = True  # once per cold start
+        _make_indexes(db)
     return db
 
-def get_users_batch(db, user_ids):
-    """Fetch multiple users in a single query. Returns {str(id): user_doc}.
-    
-    Use this instead of calling get_user() in a loop to avoid N+1 queries.
-    Example:
-        users_map = get_users_batch(db, [r['user_id'] for r in ride_docs])
-        user = users_map.get(ride['user_id'])
-    """
-    oids = []
-    for uid in set(user_ids):
+
+def _make_indexes(db):
+    wanted = [
+        (db.rate_limits, 'expires_at', {'expireAfterSeconds': 0}),
+        (db.otp_codes, 'expires_at', {'expireAfterSeconds': 0}),
+        (db.past_papers, [('created_at', DESCENDING)], {}),
+        (db.past_papers, [('course_code', ASCENDING)], {}),
+        (db.messages, [('sender_id', ASCENDING), ('receiver_id', ASCENDING)], {}),
+        (db.messages, [('receiver_id', ASCENDING), ('is_read', ASCENDING)], {}),
+        (db.notifications, [('user_id', ASCENDING), ('created_at', DESCENDING)], {}),
+        (db.rides, [('status', ASCENDING), ('created_at', DESCENDING)], {}),
+        (db.marketplace, [('status', ASCENDING), ('created_at', DESCENDING)], {}),
+        (db.event_rsvps, [('event_id', ASCENDING)], {}),
+        (db.ride_requests, [('ride_id', ASCENDING), ('user_id', ASCENDING)], {}),
+        (db.reviews, [('target_type', ASCENDING), ('target_id', ASCENDING)], {}),
+    ]
+    for collection, keys, options in wanted:
         try:
-            oids.append(ObjectId(uid))
-        except:
-            pass
+            collection.create_index(keys, **options)
+        except PyMongoError as e:  # an index that exists with other options must not stop the site
+            print(f'Index on {collection.name} skipped: {type(e).__name__}')
+
+
+def to_oid(value):
+    """ObjectId, or None when the text is not a valid id."""
+    try:
+        return ObjectId(str(value))
+    except (InvalidId, TypeError):
+        return None
+
+
+def users_by_id(db, user_ids):
+    """Many users in one query: {id: user}."""
+    oids = [o for o in map(to_oid, set(user_ids)) if o]
     if not oids:
         return {}
-    docs = db.users.find({'_id': {'$in': oids}})
-    return {str(d['_id']): d for d in docs}
-
-if __name__ == '__main__':
-    print("Connecting to MongoDB... ⏳")
-    db = get_db()
-    print(f"Connected! Collections: {db.list_collection_names()} 🚀")
+    fields = {'full_name': 1, 'profile_pic': 1}
+    return {str(u['_id']): u for u in db.users.find({'_id': {'$in': oids}}, fields)}

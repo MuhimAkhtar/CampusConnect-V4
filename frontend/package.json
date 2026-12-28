@@ -1,0 +1,27 @@
+{
+  "name": "campusconnect-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "@fontsource-variable/onest": "^6.0.1",
+    "@fontsource-variable/unbounded": "^6.0.1",
+    "@huggingface/transformers": "^4.3.2",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.96.0",
+    "motion": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8"
+  }
+}

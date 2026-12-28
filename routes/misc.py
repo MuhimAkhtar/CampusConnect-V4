@@ -1,171 +1,106 @@
-from flask import Blueprint, render_template, request, redirect, url_for, session, flash
+"""Dashboard, search, profile, alerts, SIS status."""
+import requests
+from flask import Blueprint, jsonify, request
+
 from database import get_db
-from helpers import is_logged_in, get_unread_count, upload_file, ALLOWED_IMG
-from datetime import datetime, timedelta
-from bson import ObjectId
+from helpers import IMAGES, contains, current_user, field, iso, login_required, my_id, now, save_file
+from routes.auth import me
+from routes.community import event_shape, lost_shape, with_rsvps
+from routes.listings import hostel_shape, item_shape, with_people
+from routes.rides import open_rides, shape as ride_shape
 
-misc_bp = Blueprint('misc', __name__)
+bp = Blueprint('misc', __name__, url_prefix='/api')
+PROFILE = {'department': 60, 'semester': 20, 'roll_no': 20, 'bio': 400, 'phone': 20, 'city': 40}
 
-def get_user(db, uid):
-    try: return db.users.find_one({'_id': ObjectId(uid)})
-    except: return None
 
-@misc_bp.route('/notifications')
-def notifications():
-    if not is_logged_in(): return redirect(url_for('auth.login'))
+@bp.get('/stats')
+def stats():
+    """Totals for the front page. No names, so it can be public."""
     db = get_db()
-    uid = session['user_id']
-    notifs_docs = list(db.notifications.find({'user_id':uid}).sort('created_at',-1))
-    db.notifications.update_many({'user_id':uid,'is_read':False},{'$set':{'is_read':True}})
-    notifs = [(str(n['_id']), n['title'], n['message'], n.get('notif_type','general'),
-               n.get('is_read',False), n.get('created_at')) for n in notifs_docs]
-    return render_template('notifications.html', notifs=notifs, unread=0)
+    response = jsonify(papers=db.past_papers.estimated_document_count(), students=db.users.estimated_document_count(),
+                       hostels=db.hostels.estimated_document_count(), items=db.marketplace.count_documents({'status': 'available'}))
+    response.headers['Cache-Control'] = 'public, max-age=60, s-maxage=300, stale-while-revalidate=3600'
+    return response
 
-@misc_bp.route('/search')
-def global_search():
-    if not is_logged_in(): return redirect(url_for('auth.login'))
-    kw = request.args.get('q', '').strip()
-    results = {'rides': [], 'hostels': [], 'items': []}
-    if kw:
-        try:
-            db = get_db()
-            pat = {'$regex': kw, '$options': 'i'}
 
-            # ── Rides ──────────────────────────────────────────────────────────
-            rides_docs_all = list(db.rides.find(
-                {'status': 'active', '$or': [{'from_location': pat}, {'to_location': pat}]}
-            ))
-            now_local = datetime.utcnow() + timedelta(hours=5)
-            rides_docs = []
-            for r in rides_docs_all:
-                if r.get('ride_date') and r.get('ride_time'):
-                    try:
-                        h, m = map(int, r.get('ride_time', '00:00').split(':'))
-                        scheduled_dt = r['ride_date'] + timedelta(hours=h, minutes=m)
-                        if scheduled_dt + timedelta(hours=1) < now_local:
-                            continue
-                    except:
-                        pass
-                rides_docs.append(r)
-            for r in rides_docs:
-                try:
-                    u = get_user(db, r.get('user_id', ''))
-                    results['rides'].append((
-                        str(r['_id']),
-                        r.get('from_location', ''),
-                        r.get('to_location', ''),
-                        r.get('ride_date'),               # can be None — template handles it
-                        r.get('ride_time', ''),
-                        r.get('seats_available', 0),
-                        r.get('price_per_seat', 0),
-                        u['full_name'] if u else '?'
-                    ))
-                except Exception:
-                    continue
+@bp.get('/dashboard')
+@login_required
+def dashboard():
+    from datetime import timedelta
+    db = get_db()
+    today = (now() + timedelta(hours=5)).strftime('%Y-%m-%d')
+    rides = open_rides()
+    return jsonify(
+        rides=rides[:4], ride_count=len(rides),
+        hostels=with_people(list(db.hostels.find().sort('created_at', -1).limit(4)), hostel_shape),
+        items=with_people(list(db.marketplace.find({'status': 'available'}).sort('created_at', -1).limit(6)), item_shape),
+        events=with_rsvps(with_people(list(db.events.find({'event_date': {'$gte': today}}).sort('event_date', 1).limit(3)), event_shape)),
+        lost=with_people(list(db.lost_found.find({'status': 'active'}).sort('created_at', -1).limit(4)), lost_shape))
 
-            # ── Hostels ────────────────────────────────────────────────────────
-            hostels_docs = list(db.hostels.find(
-                {'$or': [{'name': pat}, {'location': pat}]}
-            ))
-            for h in hostels_docs:
-                try:
-                    results['hostels'].append((
-                        str(h['_id']),
-                        h.get('name', ''),
-                        h.get('location', ''),
-                        h.get('price', 0),
-                        h.get('gender', ''),
-                        h.get('facilities', '')
-                    ))
-                except Exception:
-                    continue
 
-            # ── Marketplace ────────────────────────────────────────────────────
-            items_docs = list(db.marketplace.find(
-                {'status': 'available', '$or': [{'title': pat}, {'description': pat}]}
-            ))
-            for m in items_docs:
-                try:
-                    u = get_user(db, m.get('user_id', ''))
-                    results['items'].append((
-                        str(m['_id']),
-                        m.get('title', ''),
-                        m.get('price', 0),
-                        m.get('category', ''),
-                        m.get('condition', ''),
-                        u['full_name'] if u else '?'
-                    ))
-                except Exception:
-                    continue
+@bp.get('/search')
+@login_required
+def search():
+    q, db = request.args.get('q', '').strip(), get_db()
+    if not q:
+        return jsonify(rides=[], hostels=[], items=[], events=[], lost=[])
 
-        except Exception as e:
-            flash(f'Search error: {e}', 'error')
+    def find(collection, fields, shape, **extra):
+        return with_people(list(collection.find({**extra, '$or': [{f: contains(q)} for f in fields]}).sort('created_at', -1).limit(12)), shape)
+    return jsonify(
+        rides=open_rides({'$or': [{'from_location': contains(q)}, {'to_location': contains(q)}]}, 12),
+        hostels=find(db.hostels, ('name', 'location', 'facilities'), hostel_shape),
+        items=find(db.marketplace, ('title', 'description'), item_shape, status='available'),
+        events=find(db.events, ('title', 'description', 'venue'), event_shape),
+        lost=find(db.lost_found, ('title', 'description', 'location'), lost_shape, status='active'))
 
-    return render_template('search_results.html', results=results,
-                           keyword=kw, unread=get_unread_count())
 
-@misc_bp.route('/profile')
+@bp.get('/profile')
+@login_required
 def profile():
-    if not is_logged_in(): return redirect(url_for('auth.login'))
-    db = get_db()
-    uid = session['user_id']
-    user_doc = get_user(db, uid)
-    if not user_doc: return redirect(url_for('auth.login'))
-    user = (uid, user_doc['full_name'], user_doc['email'],
-            user_doc.get('university',''), user_doc.get('created_at'))
-    profile_pic = user_doc.get('profile_pic', '')
-    rides_docs = list(db.rides.find({'user_id':uid}).sort('created_at',-1))
-    my_rides = [(str(r['_id']), r['from_location'], r['to_location'], r.get('ride_date'), r.get('status','')) for r in rides_docs]
-    items_docs = list(db.marketplace.find({'user_id':uid}).sort('created_at',-1))
-    my_items = [(str(m['_id']), m['title'], m['price'], m.get('category',''), m.get('status','')) for m in items_docs]
-    hostels_docs = list(db.hostels.find({'user_id':uid}).sort('created_at',-1))
-    my_hostels = [(str(h['_id']), h['name'], h['location'], h['price']) for h in hostels_docs]
-    prof_doc = db.user_profiles.find_one({'user_id':uid})
-    user_profile = None
-    if prof_doc:
-        user_profile = (prof_doc.get('department',''), prof_doc.get('semester',''),
-                        prof_doc.get('roll_no',''), prof_doc.get('bio',''),
-                        prof_doc.get('phone',''), prof_doc.get('city',''))
-    return render_template('profile.html', user=user, my_rides=my_rides, my_items=my_items,
-                           my_hostels=my_hostels, user_profile=user_profile,
-                           profile_pic=profile_pic, unread=get_unread_count())
+    db, uid = get_db(), my_id()
 
-@misc_bp.route('/profile/edit', methods=['GET','POST'])
+    def mine(collection, shape):
+        return [shape(d, current_user()) for d in collection.find({'user_id': uid}).sort('created_at', -1).limit(100)]
+    details = db.user_profiles.find_one({'user_id': uid}) or {}
+    return jsonify(user={**me(current_user()), 'joined': iso(current_user().get('created_at'))},
+                   details={k: details.get(k, '') for k in PROFILE},
+                   rides=mine(db.rides, ride_shape), hostels=mine(db.hostels, hostel_shape), items=mine(db.marketplace, item_shape),
+                   events=mine(db.events, event_shape), lost=mine(db.lost_found, lost_shape),
+                   papers=[{'id': str(p['_id']), 'subject': p.get('subject', ''), 'code': p.get('course_code', ''), 'type': p.get('exam_type', ''),
+                            'year': p.get('exam_year', ''), 'file': p.get('file_url', '')}
+                           for p in db.past_papers.find({'user_id': uid}).sort('created_at', -1).limit(200)])
+
+
+@bp.post('/profile')
+@login_required
 def edit_profile():
-    if not is_logged_in(): return redirect(url_for('auth.login'))
-    db = get_db()
-    uid = session['user_id']
-    if request.method == 'POST':
-        # Handle profile picture upload
-        pic_url = None
-        if 'profile_pic' in request.files:
-            pic_file = request.files['profile_pic']
-            if pic_file and pic_file.filename:
-                pic_url = upload_file(pic_file, 'avatars', ALLOWED_IMG)
+    db, uid = get_db(), my_id()
+    data = {k: field(k, max_len=n, required=False) for k, n in PROFILE.items()}
+    name = field('name', 'Full name', 60)
+    picture = save_file(request.files.get('picture'), 'avatars', IMAGES)
+    db.user_profiles.update_one({'user_id': uid}, {'$set': {**data, 'updated_at': now()}}, upsert=True)
+    change = {'full_name': name, **({'profile_pic': picture} if picture else {})}
+    db.users.update_one({'_id': current_user()['_id']}, {'$set': change})
+    return jsonify(user=me({**current_user(), **change}))
 
-        data = {'user_id': uid, 'department': request.form.get('department',''),
-                'semester': request.form.get('semester',''), 'roll_no': request.form.get('roll_no',''),
-                'bio': request.form.get('bio',''), 'phone': request.form.get('phone',''),
-                'city': request.form.get('city',''), 'updated_at': datetime.utcnow()}
-        db.user_profiles.update_one({'user_id': uid}, {'$set': data}, upsert=True)
 
-        # Save profile pic to users collection and update session
-        if pic_url:
-            db.users.update_one({'_id': ObjectId(uid)}, {'$set': {'profile_pic': pic_url}})
-            session['profile_pic'] = pic_url
-            session.modified = True
+@bp.get('/alerts')
+@login_required
+def alerts():
+    db, uid = get_db(), my_id()
+    docs = list(db.notifications.find({'user_id': uid}).sort('created_at', -1).limit(100))
+    db.notifications.update_many({'user_id': uid, 'is_read': False}, {'$set': {'is_read': True}})
+    return jsonify(alerts=[{'id': str(n['_id']), 'title': n.get('title', ''), 'text': n.get('message', ''), 'kind': n.get('notif_type', 'general'),
+                            'link': n.get('link', ''), 'read': n.get('is_read', False), 'at': iso(n.get('created_at'))} for n in docs])
 
-        flash('Profile updated!', 'success')
-        return redirect(url_for('misc.profile'))
 
-    prof_doc = db.user_profiles.find_one({'user_id': uid})
-    prof = None
-    if prof_doc:
-        prof = (prof_doc.get('department',''), prof_doc.get('semester',''), prof_doc.get('roll_no',''),
-                prof_doc.get('bio',''), prof_doc.get('phone',''), prof_doc.get('city',''))
-
-    # Get current profile pic
-    user_doc = get_user(db, uid)
-    current_pic = user_doc.get('profile_pic', '') if user_doc else ''
-
-    return render_template('edit_profile.html', prof=prof, current_pic=current_pic, unread=get_unread_count())
+@bp.get('/sis-status')
+def sis_status():
+    try:
+        online = requests.get('https://sis.comsats.edu.pk', timeout=6).status_code < 500
+    except requests.RequestException:
+        online = False
+    response = jsonify(online=online)
+    response.headers['Cache-Control'] = 'public, max-age=0, s-maxage=60'
+    return response

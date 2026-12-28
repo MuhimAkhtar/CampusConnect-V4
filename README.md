@@ -1,96 +1,75 @@
-# 🎓 CampusConnect V4 — Live on [cuiconnect.app](https://cuiconnect.app/)
+# CampusConnect
 
-<p align="left">
-  <a href="https://cuiconnect.app/" target="_blank">
-    <img src="https://img.shields.io/badge/Live_Site-cuiconnect.app-4F46E5?style=for-the-badge&logo=google-chrome&logoColor=white" alt="Live Site" />
-  </a>
-  <img src="https://img.shields.io/badge/Status-Active_Deploy-10B981?style=for-the-badge" alt="Deploy Status" />
-  <img src="https://img.shields.io/badge/SEO-Optimized-06B6D4?style=for-the-badge" alt="SEO Optimized" />
-</p>
+The student hub for COMSATS University Islamabad. Live at [www.cuiconnect.app](https://www.cuiconnect.app).
 
-CampusConnect is a comprehensive web-based platform designed specifically for university students at **COMSATS University Islamabad (CUI)**. It serves as a centralized hub to buy/sell items, find carpools, browse hostel accommodations, share past exam papers, list lost/found items, and access official university services—all in one place.
+## What it does
 
-V4 represents a major architectural upgrade, migrating the platform to a highly scalable **MongoDB Atlas** database, integrating **Cloudflare R2** for fast cloud media storage, implementing a fully custom **Real-Time AJAX Messaging System**, and optimizing the frontend layouts with professional responsive UI spacing and robust SEO metadata.
+| Part | What students can do |
+| --- | --- |
+| Past papers | Search from the first letter, by subject, short name (OOP), course code or teacher. Typing mistakes are fine. Every course has its own public page. |
+| Rides | Offer a seat, ask for one, accept or decline, see the road on a map |
+| Hostels | List, filter, save and review hostels, with the distance from campus |
+| Marketplace | Sell with photos, mark as sold, report a bad listing |
+| Events | Announce, RSVP, add to a calendar |
+| Lost and found | Report items and let AI look for matches |
+| Chat and alerts | Messages with seen ticks, unread badges |
+| Calculators | GPA with "marks needed in the terminal", CGPA, admission merit |
 
----
+`Ctrl K` opens a search for everything.
 
-## ✨ Key Features
+## AI
 
-- **🛍️ Marketplace:** Students can list items (books, electronics, etc.) for sale, browse categories, and message sellers directly.
-- **🚗 Ride Sharing:** A carpool system where students can request or offer rides, complete with Accept/Reject driver workflows and interactive Google Maps integration.
-- **🏠 Hostel Finder:** Browse local hostels, view facilities, and read student reviews.
-- **📚 Past Papers Repository:** A crowdsourced database for uploading and downloading PDF study materials and past exams.
-- **💬 Real-Time Chat:** An instant messaging system featuring unread notifications, PKT timezone synchronization, and zero-refresh AJAX polling.
-- **🏫 Smart LMS Portal:** Direct, stylized deep-links to official university portals (SIS, Email, Library) bypassing rigid iframe security restrictions.
+Both neural networks run inside the student's browser (transformers.js, in a web worker). Nothing is sent to an AI company and there is no API bill. They are downloaded only when a student turns them on.
 
----
+| Model | Used for |
+| --- | --- |
+| all-MiniLM-L6-v2 (text, 23 MB) | Search by meaning, lost and found matches, full sentences in `Ctrl K` |
+| MobileNetV4 small (photos, 15 MB) | Names the item in a photo and picks its category |
 
-## 🛠️ Technology Stack
+## How it is built
 
-<p align="left">
-  <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
-  <img src="https://img.shields.io/badge/Flask-000000?style=for-the-badge&logo=flask&logoColor=white" alt="Flask" />
-  <img src="https://img.shields.io/badge/MongoDB-4EA94B?style=for-the-badge&logo=mongodb&logoColor=white" alt="MongoDB" />
-  <img src="https://img.shields.io/badge/Cloudflare_R2-F38020?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Cloudflare" />
-  <img src="https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white" alt="HTML5" />
-  <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" alt="JavaScript" />
-  <img src="https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white" alt="CSS" />
-  <img src="https://img.shields.io/badge/Render-46E3B7?style=for-the-badge&logo=render&logoColor=white" alt="Render" />
-</p>
+- `app.py`, `routes/`, `helpers.py`, `mailer.py`, `database.py`: Flask with a JSON API under `/api`, MongoDB, Cloudflare R2 for files
+- `frontend/`: React, Vite, Tailwind CSS, Motion
+- `static/app` and `templates/app.html`: the built site. They are in git on purpose, so Vercel only has to run Python.
+- `routes/pages.py`: titles, descriptions, structured data and the sitemap for search engines
 
----
+## Run it on your computer
 
-## 🚀 Local Development Setup
+You need Python 3.12+, Node.js 22+ and MongoDB.
 
-To run CampusConnect locally, follow these steps:
-
-### 1. Clone the repository
-```bash
-git clone https://github.com/MuhimAkhtar/CampusConnect-V4.git
-cd CampusConnect-V4
 ```
-
-### 2. Install Dependencies
-Make sure you have Python 3 installed, then run:
-```bash
 pip install -r requirements.txt
-```
-
-### 3. Environment Variables
-Create a file named `.env` in the root directory and add your secret keys. You can use the provided `.env.example` as a template:
-
-```env
-SECRET_KEY=your_super_secret_key
-MONGO_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/campusconnect
-
-# Cloudflare R2
-R2_ACCOUNT_ID=your_account_id
-R2_ACCESS_KEY_ID=your_access_key
-R2_SECRET_ACCESS_KEY=your_secret_key
-R2_BUCKET_NAME=campusconnect
-R2_PUBLIC_URL=https://your-r2-dev-url.com
-```
-
-### 4. Run the Application
-Start the Flask development server:
-```bash
+copy .env.example .env
 python app.py
 ```
-Open your browser and navigate to `http://localhost:5000`.
 
----
+Fill in `.env` first. Without mail settings, email codes are printed in the terminal. Without R2 settings, files are saved in `static/uploads`.
 
-## ☁️ Deployment (Render)
+To change the design, run these in `frontend/`:
 
-This application is configured for seamless deployment on **Render.com**.
+```
+npm install
+npm run dev
+npm run build
+```
 
-1. Create a new **Web Service** on Render and connect this GitHub repository.
-2. Set the **Build Command** to: `pip install -r requirements.txt`
-3. Set the **Start Command** to: `gunicorn app:app`
-4. Add all your `.env` variables in the **Environment Variables** tab.
-5. Deploy!
+Commit the files that `npm run build` changes.
 
----
+For a local database with sample data, set `MONGO_URI=mongodb://127.0.0.1:27017` and `MONGO_DB=cc_dev`, then run `python scripts/seed_local.py`.
 
-## 📝 License
-This project was developed by Muheem Akhtar. All rights reserved.
+## Tests
+
+```
+python -m unittest discover tests
+cd frontend && npm test
+```
+
+The API tests use a temporary database on the local MongoDB and delete it afterwards.
+
+## Security
+
+- Passwords are hashed with scrypt. Old hashes are upgraded at the next login.
+- Email codes are kept on the server, last 10 minutes and allow 5 tries.
+- Changes need a header that other websites cannot send. Logins, codes and posts have rate limits.
+- Uploaded files are checked by their contents, not only their names.
+- Set your own `SECRET_KEY` in Vercel. Never commit `.env`.

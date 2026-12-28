@@ -33,3 +33,12 @@ Thumbs.db
 
 # Uploads / Static media (if any are saved locally)
 static/uploads/
+
+# Packages
+node_modules/
+
+# Private files that must never be public
+wallet/
+test_*.py
+send_test_email.py
+!tests/test_*.py

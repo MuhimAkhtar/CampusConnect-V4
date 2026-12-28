@@ -1,144 +1,180 @@
-from flask import Blueprint, render_template, request, redirect, url_for, session, flash
-from database import get_db
-from helpers import is_logged_in, get_unread_count, upload_file, ALLOWED_IMG
+"""Shared rides: post, ask for a seat, accept or decline."""
 from datetime import datetime, timedelta
-from bson import ObjectId
 
-rides_bp = Blueprint('rides', __name__)
+from flask import Blueprint, jsonify, request
+from pymongo import ReturnDocument
 
-def get_user(db, uid):
-    try: return db.users.find_one({'_id': ObjectId(uid)})
-    except: return None
+from database import get_db, users_by_id
+from helpers import ApiError, contains, field, find_or_404, iso, limit, login_required, my_id, notify, now, number, own_or_403, person
+from routes.reviews import reviews_of
 
-def fmt(r, u, full=False):
-    row = (str(r['_id']), r['from_location'], r['to_location'],
-           r.get('ride_date'), r.get('ride_time'), r.get('seats_available',0),
-           r.get('price_per_seat',0), u['full_name'] if u else 'Unknown',
-           str(u['_id']) if u else None,
-           r.get('pickup_lat'), r.get('pickup_lng'), r.get('dropoff_lat'), r.get('dropoff_lng'),
-           r.get('distance_km'), r.get('duration_mins'), r.get('status','active'),
-           u['email'] if u else '', u.get('profile_pic','') if u else '')
-    return row
+bp = Blueprint('rides', __name__, url_prefix='/api/rides')
+PKT = timedelta(hours=5)
 
-@rides_bp.route('/rides')
-def rides():
-    if not is_logged_in(): return redirect(url_for('auth.login'))
-    search = request.args.get('search','')
+
+def leaves_at(ride):
+    """Local Pakistan time of departure, or None when it cannot be read."""
+    day, clock = ride.get('ride_date'), str(ride.get('ride_time') or '').strip()
+    if not isinstance(day, datetime):
+        return None
+    for style in ('%H:%M', '%I:%M %p'):
+        try:
+            t = datetime.strptime(clock, style)
+            return day.replace(hour=t.hour, minute=t.minute)
+        except ValueError:
+            pass
+    return day + timedelta(hours=23)
+
+
+def still_open(ride):
+    at = leaves_at(ride)
+    return at is None or at + timedelta(hours=1) >= now() + PKT
+
+
+def shape(ride, driver):
+    at = leaves_at(ride)
+    return {
+        'id': str(ride['_id']), 'from': ride.get('from_location', ''), 'to': ride.get('to_location', ''),
+        'leaves': at.isoformat() if at else None, 'time': ride.get('ride_time', ''),
+        'seats': max(0, ride.get('seats_available', 0)), 'price': ride.get('price_per_seat', 0),
+        'status': ride.get('status', 'active'), 'km': ride.get('distance_km'), 'mins': ride.get('duration_mins'),
+        'pickup': [ride['pickup_lat'], ride['pickup_lng']] if ride.get('pickup_lat') and ride.get('pickup_lng') else None,
+        'dropoff': [ride['dropoff_lat'], ride['dropoff_lng']] if ride.get('dropoff_lat') and ride.get('dropoff_lng') else None,
+        'driver': person(driver, ride.get('user_id')), 'created': iso(ride.get('created_at')),
+    }
+
+
+def open_rides(query=None, most=100):
+    """Rides that have not left yet, soonest first."""
     db = get_db()
-    q = {'status':'active'}
-    if search:
-        q['$or'] = [{'from_location':{'$regex':search,'$options':'i'}},
-                    {'to_location':{'$regex':search,'$options':'i'}}]
-    docs = list(db.rides.find(q).sort('ride_date', 1))
-    
-    # Filter out rides that departed more than 1 hour ago
-    filtered_docs = []
-    now_local = datetime.utcnow() + timedelta(hours=5)
-    for r in docs:
-        if r.get('ride_date') and r.get('ride_time'):
-            try:
-                h, m = map(int, r.get('ride_time', '00:00').split(':'))
-                scheduled_dt = r['ride_date'] + timedelta(hours=h, minutes=m)
-                if scheduled_dt + timedelta(hours=1) < now_local:
-                    continue # departed more than 1 hour ago, skip!
-            except:
-                pass
-        filtered_docs.append(r)
-        
-    result = [fmt(r, get_user(db, r['user_id'])) for r in filtered_docs]
-    return render_template('rides.html', rides=result, search=search, unread=get_unread_count())
+    recent = {'$or': [{'ride_date': {'$gte': now() - timedelta(days=2)}}, {'ride_date': None}]}
+    docs = db.rides.find({'$and': [{'status': 'active'}, recent, query or {}]}).sort('ride_date', 1).limit(300)
+    docs = [r for r in docs if still_open(r)][:most]
+    people = users_by_id(db, [r['user_id'] for r in docs])
+    return [shape(r, people.get(r['user_id'])) for r in docs]
 
-@rides_bp.route('/rides/post', methods=['GET','POST'])
-def post_ride():
-    if not is_logged_in(): return redirect(url_for('auth.login'))
-    if request.method == 'POST':
-        f = request.form
-        db = get_db()
-        ride_date = None
-        try: ride_date = datetime.strptime(f['ride_date'],'%Y-%m-%d')
-        except: pass
-        db.rides.insert_one({
-            'user_id': session['user_id'],
-            'from_location': f['from_location'], 'to_location': f['to_location'],
-            'ride_date': ride_date, 'ride_time': f['ride_time'],
-            'seats_available': int(f.get('seats',1)), 'price_per_seat': float(f.get('price',0)),
-            'status': 'active',
-            'pickup_lat':  float(f['pickup_lat'])  if f.get('pickup_lat')  else None,
-            'pickup_lng':  float(f['pickup_lng'])  if f.get('pickup_lng')  else None,
-            'dropoff_lat': float(f['dropoff_lat']) if f.get('dropoff_lat') else None,
-            'dropoff_lng': float(f['dropoff_lng']) if f.get('dropoff_lng') else None,
-            'distance_km':  float(f['distance_km'])   if f.get('distance_km')   else None,
-            'duration_mins': int(f['duration_mins'])  if f.get('duration_mins') else None,
-            'created_at': datetime.utcnow()
-        })
-        flash('Ride posted!','success')
-        return redirect(url_for('rides.rides'))
-    return render_template('post_ride.html', unread=get_unread_count())
 
-@rides_bp.route('/rides/<ride_id>')
-def ride_detail(ride_id):
-    if not is_logged_in(): return redirect(url_for('auth.login'))
+@bp.get('')
+@login_required
+def index():
+    q = request.args.get('q', '').strip()
+    return jsonify(rides=open_rides({'$or': [{'from_location': contains(q)}, {'to_location': contains(q)}]} if q else None))
+
+
+@bp.post('')
+@login_required
+def create():
+    limit('post', my_id(), 15, 3600)
+    start, end = field('from', 'Pickup', 300), field('to', 'Drop-off', 300)
+    if start.lower() == end.lower():
+        raise ApiError('Pickup and drop-off cannot be the same.')
+    try:
+        day = datetime.strptime(field('date'), '%Y-%m-%d')
+        datetime.strptime(field('time'), '%H:%M')
+    except ValueError:
+        raise ApiError('Please pick a valid date and time.')
+    ride = {
+        'user_id': my_id(), 'from_location': start, 'to_location': end, 'ride_date': day, 'ride_time': field('time'),
+        'seats_available': number('seats', low=1, high=6, whole=True), 'price_per_seat': number('price', high=20000),
+        'status': 'active', 'created_at': now(),
+        'pickup_lat': number('pickup_lat', low=-90, high=90, required=False),
+        'pickup_lng': number('pickup_lng', low=-180, high=180, required=False),
+        'dropoff_lat': number('dropoff_lat', low=-90, high=90, required=False),
+        'dropoff_lng': number('dropoff_lng', low=-180, high=180, required=False),
+        'distance_km': number('km', required=False), 'duration_mins': number('mins', required=False, whole=True),
+    }
+    if leaves_at(ride) < now() + PKT:
+        raise ApiError('That time has already passed.')
+    return jsonify(id=str(get_db().rides.insert_one(ride).inserted_id)), 201
+
+
+@bp.get('/<ride_id>')
+@login_required
+def detail(ride_id):
     db = get_db()
-    try: r = db.rides.find_one({'_id': ObjectId(ride_id)})
-    except: return redirect(url_for('rides.rides'))
-    if not r: return redirect(url_for('rides.rides'))
-    u = get_user(db, r['user_id'])
-    ride = fmt(r, u, full=True)
-    reqs_docs = list(db.ride_requests.find({'ride_id': ride_id}))
-    reqs = []
-    for rq in reqs_docs:
-        ru = get_user(db, rq['user_id'])
-        reqs.append((ru['full_name'] if ru else '?', rq.get('status','pending'), rq.get('created_at'), rq['user_id']))
-    already = db.ride_requests.count_documents({'ride_id': ride_id, 'user_id': session['user_id']}) > 0
-    rev_docs = list(db.reviews.find({'target_type':'RIDE','target_id':ride_id}).sort('created_at',-1))
-    reviews = []
-    for rv in rev_docs:
-        ru = get_user(db, rv['reviewer_id'])
-        reviews.append((ru['full_name'] if ru else '?', rv.get('rating'), rv.get('comments','')))
-    return render_template('ride_detail.html', ride=ride, requests=reqs,
-                           already_requested=already, reviews=reviews, unread=get_unread_count())
+    ride = find_or_404(db.rides, ride_id, 'Ride')
+    asks = list(db.ride_requests.find({'ride_id': ride_id}).sort('created_at', 1))
+    people = users_by_id(db, [ride['user_id']] + [a['user_id'] for a in asks])
+    mine = next((a.get('status', 'pending') for a in asks if a['user_id'] == my_id()), None)
+    driver = ride['user_id'] == my_id()
+    return jsonify(
+        ride=shape(ride, people.get(ride['user_id'])), open=ride.get('status') == 'active' and still_open(ride),
+        my_request=mine, reviews=reviews_of('RIDE', ride_id),
+        # Only the driver sees who asked
+        requests=[{'user': person(people.get(a['user_id']), a['user_id']), 'status': a.get('status', 'pending'),
+                   'at': iso(a.get('created_at'))} for a in asks] if driver else [])
 
-@rides_bp.route('/rides/request/<ride_id>')
-def request_ride(ride_id):
-    if not is_logged_in(): return redirect(url_for('auth.login'))
-    db = get_db()
-    db.ride_requests.insert_one({'ride_id':ride_id,'user_id':session['user_id'],'status':'pending','created_at':datetime.utcnow()})
-    r = db.rides.find_one({'_id': ObjectId(ride_id)})
-    if r:
-        requester = get_user(db, session['user_id'])
-        requester_name = requester['full_name'] if requester else 'A user'
-        db.notifications.insert_one({'user_id':r['user_id'],'title':'New Ride Request!',
-            'message':f"{requester_name} requested a seat on your ride.",
-            'notif_type':'ride_request','is_read':False,'created_at':datetime.utcnow()})
-    flash('Ride request sent!','success')
-    return redirect(url_for('rides.ride_detail', ride_id=ride_id))
 
-@rides_bp.route('/rides/accept/<ride_id>/<user_id>')
-def accept_ride(ride_id, user_id):
-    if not is_logged_in(): return redirect(url_for('auth.login'))
+@bp.post('/<ride_id>/request')
+@login_required
+def ask(ride_id):
     db = get_db()
-    db.ride_requests.update_one({'ride_id':ride_id,'user_id':user_id},{'$set':{'status':'approved'}})
-    db.ride_passengers.insert_one({'ride_id':ride_id,'user_id':user_id,'status':'confirmed','joined_at':datetime.utcnow()})
-    db.rides.update_one({'_id':ObjectId(ride_id)},{'$inc':{'seats_available':-1}})
-    db.notifications.insert_one({'user_id':user_id,'title':'Ride Request Accepted!',
-        'message':'Your ride request was accepted!','notif_type':'ride_request','is_read':False,'created_at':datetime.utcnow()})
-    flash('Request accepted!','success')
-    return redirect(url_for('rides.ride_detail', ride_id=ride_id))
+    ride = find_or_404(db.rides, ride_id, 'Ride')
+    if ride['user_id'] == my_id():
+        raise ApiError('This is your own ride.')
+    if ride.get('status') != 'active' or not still_open(ride):
+        raise ApiError('This ride is closed.', 409)
+    if ride.get('seats_available', 0) < 1:
+        raise ApiError('This ride is full.', 409)
+    before = db.ride_requests.find_one_and_update(
+        {'ride_id': ride_id, 'user_id': my_id()},
+        {'$setOnInsert': {'status': 'pending', 'created_at': now()}}, upsert=True)
+    if before:
+        raise ApiError('You already asked for this ride.', 409)
+    from helpers import current_user
+    notify(ride['user_id'], 'New ride request', f"{current_user()['full_name']} asked for a seat on your ride.",
+           'ride_request', f'/rides/{ride_id}')
+    return jsonify(status='pending')
 
-@rides_bp.route('/rides/reject/<ride_id>/<user_id>')
-def reject_ride(ride_id, user_id):
-    if not is_logged_in(): return redirect(url_for('auth.login'))
-    db = get_db()
-    db.ride_requests.update_one({'ride_id':ride_id,'user_id':user_id},{'$set':{'status':'rejected'}})
-    db.notifications.insert_one({'user_id':user_id,'title':'Ride Request Rejected',
-        'message':'Your ride request was not accepted.','notif_type':'ride_request','is_read':False,'created_at':datetime.utcnow()})
-    flash('Request rejected.','success')
-    return redirect(url_for('rides.ride_detail', ride_id=ride_id))
 
-@rides_bp.route('/rides/delete/<ride_id>')
-def delete_ride(ride_id):
-    if not is_logged_in(): return redirect(url_for('auth.login'))
+@bp.delete('/<ride_id>/request')
+@login_required
+def take_back(ride_id):
     db = get_db()
-    db.rides.update_one({'_id':ObjectId(ride_id),'user_id':session['user_id']},{'$set':{'status':'cancelled'}})
-    flash('Ride cancelled!','success')
-    return redirect(url_for('misc.profile'))
+    ride = find_or_404(db.rides, ride_id, 'Ride')
+    gone = db.ride_requests.find_one_and_delete({'ride_id': ride_id, 'user_id': my_id(), 'status': {'$ne': 'rejected'}})
+    if not gone:
+        raise ApiError('There is no request to cancel.', 404)
+    if gone.get('status') == 'approved':
+        db.ride_passengers.delete_one({'ride_id': ride_id, 'user_id': my_id()})
+        db.rides.update_one({'_id': ride['_id']}, {'$inc': {'seats_available': 1}})
+        notify(ride['user_id'], 'A passenger left', 'A seat on your ride is free again.', 'ride_request', f'/rides/{ride_id}')
+    return jsonify(status=None)
+
+
+@bp.post('/<ride_id>/answer')
+@login_required
+def answer(ride_id):
+    db = get_db()
+    ride = find_or_404(db.rides, ride_id, 'Ride')
+    own_or_403(ride)
+    who, choice = field('user_id'), field('choice', choices=('approved', 'rejected'))
+    pending = {'ride_id': ride_id, 'user_id': who, 'status': 'pending'}
+    if not db.ride_requests.find_one(pending):
+        raise ApiError('This request was already answered.', 409)
+    if choice == 'approved':  # take the seat first, so two accepts can never go below zero
+        seat = db.rides.find_one_and_update({'_id': ride['_id'], 'seats_available': {'$gt': 0}},
+                                            {'$inc': {'seats_available': -1}}, return_document=ReturnDocument.AFTER)
+        if not seat:
+            raise ApiError('No seats left.', 409)
+        if not db.ride_requests.find_one_and_update(pending, {'$set': {'status': choice}}):
+            db.rides.update_one({'_id': ride['_id']}, {'$inc': {'seats_available': 1}})
+            raise ApiError('This request was already answered.', 409)
+        db.ride_passengers.insert_one({'ride_id': ride_id, 'user_id': who, 'status': 'confirmed', 'joined_at': now()})
+        notify(who, 'You got the seat!', 'The driver accepted your request.', 'ride_request', f'/rides/{ride_id}')
+    elif db.ride_requests.find_one_and_update(pending, {'$set': {'status': choice}}):
+        notify(who, 'Ride request declined', 'The driver could not take you this time.', 'ride_request', f'/rides/{ride_id}')
+    return jsonify(status=choice)
+
+
+@bp.delete('/<ride_id>')
+@login_required
+def cancel(ride_id):
+    db = get_db()
+    ride = find_or_404(db.rides, ride_id, 'Ride')
+    own_or_403(ride)
+    if ride.get('status') == 'active':
+        db.rides.update_one({'_id': ride['_id']}, {'$set': {'status': 'cancelled'}})
+        for a in db.ride_requests.find({'ride_id': ride_id, 'status': {'$in': ['pending', 'approved']}}):
+            notify(a['user_id'], 'Ride cancelled', f"The ride to {ride['to_location'][:60]} was cancelled.", 'ride_request', f'/rides/{ride_id}')
+    return jsonify(ok=True)
