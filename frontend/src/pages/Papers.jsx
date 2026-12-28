@@ -42,7 +42,7 @@ export function Papers() {
     <Page wide title="COMSATS past papers" sub="Search by subject, course code or teacher. Every paper is free." action={upload}>
       <div className="grid gap-4">
         <PaperSearch big value={text} onChange={setText} onPick={(c) => (campus.current ? campus.current(c) : nav(`/past-papers/${c.slug}`))} />
-        <Campus papers={found} ready={Boolean(load.data)} reload={load.reload} open={campus} first={place} />
+        <Campus papers={found} all={papers} ready={Boolean(load.data)} reload={load.reload} open={campus} first={place} />
         <div className="card p-4"><AiSwitch on={ai} onChange={setAi} text="Finds courses by topic, for example “sorting algorithms”" /></div>
         <div className="flex flex-wrap items-center gap-3"><Chips label="Exam type" options={TYPES} value={type} onChange={setType} />
           <select className="chip" aria-label="Year" value={year} onChange={(e) => setYear(e.target.value)}><option value="">Any year</option>{years.map((y) => <option key={y}>{y}</option>)}</select></div>
@@ -94,7 +94,7 @@ export function UploadForm({ start, onDone, className = "" }) {
   }
   useEffect(() => { if (start) take(start); }, [start]);
   return (
-      <Form className={className} to="/papers" files={file ? [["pdf", [file]]] : []} button="Share paper" check={() => !file && "Please choose a PDF."} onDone={(r) => { forget(); party(); onDone(r); }}>
+      <Form className={className} to="/papers" files={file ? [["pdf", [file]]] : []} button="Share paper" check={() => !file && "Please choose a PDF."} onDone={(r) => { forget(); party(); onDone(r, f); }}>
         <PdfDrop file={file} setFile={take} />
         <div className="grid grid-cols-2 gap-4">
           <Field label="Course code" name="code" value={f.code} onChange={put("code")} placeholder="CSC241" required maxLength={20} />
@@ -111,7 +111,7 @@ export function UploadForm({ start, onDone, className = "" }) {
 export function UploadPaper() {
   const nav = useNavigate();
   return (
-    <Page back={["/past-papers", "Past papers"]} title="Share a past paper" sub="Name the file like CSC241 Final FA24 and the form fills itself.">
+    <Page back={["/past-papers", "Past papers"]} title="Share a past paper" sub="Name the file like CSC241 Final FA24 and the form fills itself. Every new paper earns 3 cookies at the SSC Cafe on the 3D campus.">
       <UploadForm className="card in-card max-w-2xl p-6 md:p-8" onDone={(r) => nav(`/past-papers/${r.slug}`)} />
     </Page>
   );

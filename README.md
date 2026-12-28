@@ -23,6 +23,8 @@ The login page shows the Junaid Zaidi Library (`frontend/src/ui/Library.jsx`), a
 
 The past papers page uses the same campus as a map you can touch: Academic Blocks 1, 2 and 3, the library and a paper box. You walk a student called پڑھاکو بچہ (`frontend/src/ui/kid.js`) with the keyboard, a thumb stick or a tap on the ground, and entering a building opens its papers. You can also tap a building, or drop a PDF on the campus to share it. Which course code belongs to which block is set in `frontend/src/lib/campus.js`.
 
+The Student Service Center on the lawn is a cafe. Every different exam a student shares earns 3 cookies (`bakery` in `frontend/src/lib/campus.js`, counted from the papers themselves), and the student can feed them to پڑھاکو بچہ. How many were eaten is kept in the browser only.
+
 ## AI
 
 Both neural networks run inside the student's browser (transformers.js, in a web worker). Nothing is sent to an AI company and there is no API bill. They are downloaded only when a student turns them on.

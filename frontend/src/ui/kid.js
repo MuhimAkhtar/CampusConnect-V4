@@ -30,6 +30,8 @@ export function makeKid(scene, night) {
 
   let walk = 0, still = 0, read = 0;
   return {
+    /** opens the mouth, 0 to 1 */
+    chew(q) { smile.scale.set(1 + q * 0.15, 1 + q * 1.5, 1); },
     /** speed in units a second, size 0 to 1, up is the height of a jump */
     pose(x, z, face, speed, up, size, dt) {
       walk += dt * Math.min(17, 5 + speed * 0.8); still = speed > 0.4 || up > 0 ? 0 : still + dt;

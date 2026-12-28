@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PLACES, placeOf } from "../src/lib/campus.js";
+import { bakery, PLACES, placeOf } from "../src/lib/campus.js";
 import { cgpa, course, gpa, gradeFor, merit, needed, percent } from "../src/lib/grades.js";
 import { distance, find, paperParts, score, toCourses } from "../src/lib/search.js";
 
@@ -49,5 +49,11 @@ test("merit", () => { assert.equal(merit(80, 70, 60).total, 66); assert.equal(me
 
 test("every course code has a building in the 3D campus", () => {
   assert.deepEqual(["CSC241", "csc-102", "EE241", "CPE342", "CSE305", "CSC-232-CSC-432", "MTH104", "HUM 120", "MGT101", "", null].map(placeOf), ["b2", "b2", "b1", "b1", "b2", "b2", "b3", "b3", "b3", "b3", "b3"]);
-  assert.equal(new Set(PLACES.map((p) => p.id)).size, 5);
+  assert.equal(new Set(PLACES.map((p) => p.id)).size, 6);
+});
+
+test("cookies: three for each different exam, none for the same one twice", () => {
+  const by = (uploader, name, p) => ({ ...p, uploader, by: name });
+  const list = bakery([by("1", "Ali", papers[0]), by("1", "Ali", papers[0]), by("1", "Ali", papers[1]), by("2", "Sara", papers[2]), { ...papers[3], uploader: null }]);
+  assert.deepEqual(list.map((b) => [b.name, b.cookies]), [["Ali", 6], ["Sara", 3]]);
 });

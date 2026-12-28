@@ -1,8 +1,8 @@
-import { ArrowUp, ChevronDown, FileText, Footprints, Map as MapIcon, RotateCcw, RotateCw, Upload, X } from "lucide-react";
+import { ArrowUp, ChevronDown, Cookie, FileText, Footprints, Map as MapIcon, RotateCcw, RotateCw, Upload, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { PLACES, placeOf } from "../lib/campus";
+import { bakery, COOKIES, PLACES, placeOf } from "../lib/campus";
 import { hourNow, plural } from "../lib/format";
 import { toCourses } from "../lib/search";
 import { play } from "../lib/sound";
@@ -16,7 +16,7 @@ const KIND = { Mid: "Midterm", Final: "Final", Quiz: "Quiz" };
 export const KID = "پڑھاکو بچہ";
 
 /** The COMSATS campus in 3D. You walk Parhaku Bacha into a building to open its shelf. Every building holds papers, and the red box on the lawn takes new ones. */
-export function Campus({ papers, ready, reload, open, first }) {
+export function Campus({ papers, all, ready, reload, open, first }) {
   const { user, toast } = useStore(), calm = useReducedMotion();
   const box = useRef(), canvas = useRef(), scene = useRef(), labels = useRef({}), panel = useRef();
   const [place, setPlace] = useState(() => (PLACES.some((p) => p.id === first) ? first : null)), [course, setCourse] = useState(null), [file, setFile] = useState(null);
@@ -24,6 +24,17 @@ export function Campus({ papers, ready, reload, open, first }) {
   const courses = useMemo(() => toCourses(papers), [papers]);
   const counts = useMemo(() => { const n = { b1: 0, b2: 0, b3: 0, library: papers.length }; papers.forEach((p) => { n[placeOf(p.code)]++; }); return n; }, [papers]);
   const list = useMemo(() => (place === "library" ? [...courses].sort((a, b) => a.subject.localeCompare(b.subject)) : courses.filter((c) => placeOf(c.code) === place)), [courses, place]);
+
+  // Cookies come from the papers themselves. A paper shared a moment ago counts before the list is fresh.
+  const [fresh, setFresh] = useState([]), eatenKey = `cc-eaten-${user?.id}`, [eaten, setEaten] = useState(0);
+  useEffect(() => { let n = 0; try { n = Number(localStorage.getItem(eatenKey)) || 0; } catch { /* storage is closed */ } setEaten(n); }, [eatenKey]);
+  const bakers = useMemo(() => bakery([...all, ...fresh.filter((p) => !all.some((q) => q.id === p.id))]), [all, fresh]);
+  const earned = (user && bakers.find((b) => b.id === user.id)?.cookies) || 0, jar = Math.max(0, earned - eaten);
+  function eat() {
+    if (!jar) return;
+    const n = Math.min(eaten, earned) + 1; setEaten(n); try { localStorage.setItem(eatenKey, n); } catch { /* storage is closed */ }
+    if (!scene.current?.feed(1)) play("crunch");
+  }
 
   const now = useRef({}); now.current = { place, counts };
   const go = (id, slug = null) => { setMoved(true); play(id ? "pop" : "off"); setPlace(id); setCourse(slug); };
@@ -50,7 +61,7 @@ export function Campus({ papers, ready, reload, open, first }) {
     import("../ui/islamabad").then(({ startIslamabad }) => {
       if (gone) return;
       scene.current = startIslamabad(el, { calm, campus: {
-        labels: labels.current, onPick: (id) => pick.current(id), onEnter: (id) => pick.current(id), onLeave: () => pick.current(null), onWalk: () => setMap(false), onMove: () => setMoved(true), onJump: () => { play("pop"); setMoved(true); },
+        labels: labels.current, onPick: (id) => pick.current(id), onEnter: (id) => pick.current(id), onLeave: () => pick.current(null), onWalk: () => setMap(false), onMove: () => setMoved(true), onJump: () => { play("pop"); setMoved(true); }, onBite: () => play("crunch"),
         inset: () => { const q = panel.current, side = el.clientWidth >= 900; return !now.current.place || !q ? NONE : side ? { right: q.offsetWidth + 24, bottom: 0 } : { right: 0, bottom: q.offsetHeight + 8 }; },
       } });
       scene.current.count(now.current.counts);
@@ -69,11 +80,14 @@ export function Campus({ papers, ready, reload, open, first }) {
     setFile(pdf);
     go("upload");
   }
-  async function shared(r) {
+  async function shared(r, f) {
     setFile(null);
+    const twin = all.concat(fresh).some((p) => p.uploader === user.id && p.slug === r.slug && p.type === f.type && String(p.year) === String(f.year));
+    setFresh((o) => [...o, { id: r.id, slug: r.slug, type: f.type, year: Number(f.year), uploader: user.id, by: user.name }]);
+    if (place === "cafe") { toast(twin ? "Thank you! You already have the cookies for this exam." : `Thank you! ${COOKIES} cookies for you.`); reload(); return; }
     const home = placeOf(r.slug);
     scene.current?.send(home);
-    toast("Thank you! Your paper is on its way to the shelf.");
+    toast(twin ? "Thank you! Your paper is on its way to the shelf." : `Thank you! ${COOKIES} cookies wait for you at the SSC Cafe.`);
     await reload();
     setTimeout(() => go(home, r.slug), calm ? 0 : 1500);
   }
@@ -86,7 +100,8 @@ export function Campus({ papers, ready, reload, open, first }) {
           <div className="mb-3 flex items-start gap-2"><div className="min-w-0 flex-1"><h2 className="text-lg">{at.name}</h2><p className="text-sm text-mute">{at.about}</p></div>
             <button type="button" data-quiet aria-label="Close and walk on" onClick={() => go(null)} className="-mt-1 -mr-1 grid size-11 shrink-0 place-items-center rounded-full bg-bg hover:bg-soft"><X size={20} /></button></div>
           <div className="-mr-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2" tabIndex={0} role="region" aria-label={at.name}>
-            {place === "upload" ? (user ? <UploadForm start={file} onDone={shared} /> : <div className="grid gap-4 rounded-2xl bg-bg p-5"><p>Log in first, so students know who shared the paper.</p><Link to="/login" state={{ to: "/past-papers?place=upload" }} className="btn btn-hot">Log in to share</Link></div>)
+            {place === "cafe" ? <Cafe user={user} jar={jar} earned={earned} bakers={bakers} eat={eat} onDone={shared} />
+              : place === "upload" ? (user ? <UploadForm start={file} onDone={shared} /> : <div className="grid gap-4 rounded-2xl bg-bg p-5"><p>Log in first, so students know who shared the paper.</p><Link to="/login" state={{ to: "/past-papers?place=upload" }} className="btn btn-hot">Log in to share</Link></div>)
               : list.length ? <ul className="grid gap-2">{list.map((c) => <Shelf key={c.slug} course={c} open={course === c.slug} toggle={() => { play("key"); setCourse(course === c.slug ? null : c.slug); }} />)}</ul>
                 : <div className="rounded-2xl bg-bg p-5"><p className="font-semibold">{papers.length ? "Nothing on this shelf yet." : "No paper matches your search."}</p><button type="button" className="link mt-2" onClick={() => go("upload")}>Share one</button></div>}
           </div>
@@ -101,8 +116,10 @@ export function Campus({ papers, ready, reload, open, first }) {
           <canvas ref={canvas} tabIndex={0} className="block size-full touch-pan-y -outline-offset-4" role="application" aria-label="3D COMSATS campus. Walk with the arrow keys or W A S D and jump with Space. Walk into a building to open its papers, or use the building buttons below." />
           {PLACES.map((p) => <button key={p.id} type="button" data-quiet tabIndex={-1} ref={(el) => { labels.current[p.id] = el; }} onClick={() => go(p.id)} aria-pressed={place === p.id} style={{ visibility: "hidden" }}
             className={`absolute top-0 left-0 inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-[.8rem] font-bold whitespace-nowrap shadow-lift md:text-sm ${place === p.id ? "bg-ink text-bg" : p.id === "upload" ? "bg-hot text-on-hot" : "bg-bg text-ink"}`}>
-            {p.id === "upload" ? <Upload size={15} /> : null}<span className="max-md:hidden">{p.name}</span><span className="md:hidden">{p.name.replace("Academic ", "")}</span>{p.id in counts && ready && <span className="opacity-75">{counts[p.id]}</span>}</button>)}
-          <span ref={(el) => { labels.current.me = el; }} lang="ur" dir="rtl" style={{ visibility: "hidden" }} className="urdu pointer-events-none absolute top-0 left-0 rounded-2xl bg-sun px-3.5 text-lg font-bold whitespace-nowrap text-[#1b1406] shadow-lift md:text-xl">{KID}</span>
+            {p.id === "upload" ? <Upload size={15} /> : p.id === "cafe" ? <Cookie size={16} /> : null}<span className="max-md:hidden">{p.name}</span><span className="md:hidden">{p.name.replace("Academic ", "")}</span>{p.id in counts && ready && <span className="opacity-75">{counts[p.id]}</span>}</button>)}
+          <span ref={(el) => { labels.current.me = el; }} style={{ visibility: "hidden" }} className="pointer-events-none absolute top-0 left-0 grid justify-items-center gap-1.5">
+            {place === "cafe" && <span className="w-44 rounded-2xl bg-bg px-3 py-2 text-center text-sm leading-snug font-bold text-ink shadow-lift">{jar ? "Cookies! Feed me, please" : "Upload a past paper to eat some cookies"}</span>}
+            <span lang="ur" dir="rtl" className="urdu rounded-2xl bg-sun px-3.5 text-lg font-bold whitespace-nowrap text-[#1b1406] shadow-lift md:text-xl">{KID}</span></span>
         </motion.div>
         {drawn && !place && <>
           <div className="absolute right-3 bottom-3 flex gap-1 rounded-full bg-bg p-1">
@@ -115,12 +132,33 @@ export function Campus({ papers, ready, reload, open, first }) {
         {over && <div className="pointer-events-none absolute inset-3 grid place-items-center rounded-[1.4rem] border-4 border-dashed border-sun bg-black/45 font-show text-xl font-bold text-white">Drop the paper on campus</div>}
         <AnimatePresence>{shelf}</AnimatePresence>
       </div>}
-      <ul className="grid grid-cols-2 gap-2 lg:grid-cols-5">{PLACES.map((p) => <li key={p.id} className="last:max-lg:col-span-2"><button type="button" data-quiet onClick={() => { go(p.id); if (ok) box.current?.scrollIntoView({ behavior: calm ? "instant" : "smooth", block: "start" }); }} aria-pressed={place === p.id}
-        className={`flex h-full min-h-14 w-full items-start max-md:items-center justify-between gap-2 rounded-2xl px-4 py-3 text-left ${p.id === "upload" ? "btn-hot" : place === p.id ? "bg-ink text-bg" : "card hover:bg-soft"}`}><span><b className="block">{p.name}</b><span className="text-sm opacity-80 max-md:hidden">{p.about}</span></span>{p.id === "upload" ? <Upload size={20} className="mt-0.5 shrink-0" /> : <span className="font-show font-bold">{ready ? counts[p.id] : ""}</span>}</button></li>)}</ul>
+      <ul className="grid grid-cols-2 gap-2 lg:grid-cols-3 xl:grid-cols-6">{PLACES.map((p) => <li key={p.id}><button type="button" data-quiet onClick={() => { go(p.id); if (ok) box.current?.scrollIntoView({ behavior: calm ? "instant" : "smooth", block: "start" }); }} aria-pressed={place === p.id}
+        className={`flex h-full min-h-14 w-full items-start max-md:items-center justify-between gap-2 rounded-2xl px-4 py-3 text-left xl:px-3 ${p.id === "upload" ? "btn-hot" : place === p.id ? "bg-ink text-bg" : "card hover:bg-soft"}`}><span><b className="block xl:text-[.94rem] xl:whitespace-nowrap">{p.name}</b><span className="text-sm opacity-80 max-md:hidden">{p.about}</span></span>{p.id === "upload" ? <Upload size={20} className="mt-0.5 shrink-0" /> : p.id === "cafe" ? <span className="flex shrink-0 items-center gap-1 font-show font-bold">{user && ready ? jar : ""}<Cookie size={20} aria-label="cookies" /></span> : <span className="font-show font-bold">{ready ? counts[p.id] : ""}</span>}</button></li>)}</ul>
       {!ok && shelf}
     </section>
   );
 }
+
+/** The cafe in the Student Service Center: share a paper, get cookies, feed Parhaku Bacha. */
+function Cafe({ user, jar, earned, bakers, eat, onDone }) {
+  const [form, setForm] = useState(false), top = bakers.slice(0, 5), el = useRef();
+  useEffect(() => { el.current?.closest("[role=region]")?.scrollTo({ top: 0 }); }, [form]); // the cookies are at the top
+  if (user && form) return <div ref={el} className="grid gap-3"><button type="button" className="link justify-self-start" onClick={() => setForm(false)}>Back to the cookies</button><UploadForm onDone={(r, f) => { setForm(false); onDone(r, f); }} /></div>;
+  return (
+    <div ref={el} className="grid gap-4">
+      <div className="rounded-2xl bg-bg p-4">
+        {user && <div className="mb-3 flex min-h-9 flex-wrap items-center gap-1" aria-hidden="true"><AnimatePresence>{Array.from({ length: Math.min(jar, 12) }, (_, i) => <motion.span key={i} initial={{ scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} exit={{ scale: 0, rotate: 60 }} transition={{ delay: i * 0.03 }}><Biscuit /></motion.span>)}</AnimatePresence>{jar > 12 && <b className="ml-1">+{jar - 12}</b>}</div>}
+        <p className="text-lg font-bold" aria-live="polite">{!user ? "Upload a past paper to eat some cookies" : jar ? `${plural(jar, "cookie")} in your jar` : earned ? "Your jar is empty" : "Upload a past paper to eat some cookies"}</p>
+        <p className="mt-1 text-sm text-mute">Every new past paper earns {COOKIES} cookies.</p>
+        <div className="mt-4 grid gap-2">
+          {jar > 0 && <button type="button" data-quiet className="btn btn-hot" onClick={eat}><Cookie size={18} />Eat a cookie</button>}
+          {user ? <button type="button" className={`btn ${jar ? "btn-soft" : "btn-hot"}`} onClick={() => setForm(true)}><Upload size={18} />Share a paper</button> : <Link to="/login" state={{ to: "/past-papers?place=cafe" }} className="btn btn-hot">Log in to earn cookies</Link>}</div>
+      </div>
+      {top.length > 0 && <div className="rounded-2xl bg-bg p-4"><h3 className="mb-2 font-bold">Most cookies earned</h3><ol className="grid gap-1.5">{top.map((b, i) => <li key={b.id} className="flex items-center gap-3"><span className="w-4 text-mute">{i + 1}</span><span className="min-w-0 flex-1 truncate font-semibold">{b.id === user?.id ? "You" : b.name}</span><span className="flex items-center gap-1 font-bold">{b.cookies}<Cookie size={16} aria-label="cookies" /></span></li>)}</ol></div>}
+    </div>
+  );
+}
+const Biscuit = () => <svg width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#b9762f" /><circle cx="16" cy="15" r="13" fill="#dca055" />{[[11, 10], [20, 9], [16, 16], [9, 18], [22, 18], [15, 23]].map(([x, y]) => <circle key={x + "-" + y} cx={x} cy={y} r="2.1" fill="#4a2614" />)}</svg>;
 
 /** A thumb stick for phones and tablets. */
 function Stick({ onMove, onJump }) {

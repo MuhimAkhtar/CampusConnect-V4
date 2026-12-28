@@ -75,9 +75,9 @@ function windows(glass, lit, night, x, y, z, w, h, d, turn, color = "#33505c") {
   if (night && rnd() < 0.52) lit.add(x, y, z, w, h, d, rnd() < 0.8 ? "#ffd284" : "#cfe6ff", turn); else glass.add(x, y, z, w, h, d, night ? "#1b2c37" : color, turn);
 }
 
-function sign(text) {
+function sign(text, back = "#b08a68", ink = "#1d1712") {
   const c = document.createElement("canvas"); c.width = 1024; c.height = 96;
-  const g = c.getContext("2d"); g.fillStyle = "#b08a68"; g.fillRect(0, 0, 1024, 96); g.fillStyle = "#1d1712"; g.font = "600 62px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, 512, 52, 940);
+  const g = c.getContext("2d"); g.fillStyle = back; g.fillRect(0, 0, 1024, 96); g.fillStyle = ink; g.font = "600 62px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, 512, 52, 940);
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
@@ -89,9 +89,10 @@ function brickwork(scene) {
   for (let y = 0; y < 8; y++) for (let x = -1; x < 4; x++) { g.fillStyle = ["#a4523d", "#9a4a37", "#ad5b45", "#8f4433"][(x * 3 + y * 5 + 8) % 4]; g.fillRect(x * 32 + (y % 2) * 16 + 1, y * 16 + 1, 30, 14); }
   const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.wrapS = map.wrapT = RepeatWrapping; map.anisotropy = 8;
   const material = new MeshLambertMaterial({ map });
-  return (x, y, z, w, h, d, turn = 0) => {
+  return (x, y, z, w, h, d, turn = 0, drop = 0) => { // drop: how much lower the top is at the +x end
     const shape = new BoxGeometry(w, h, d), uv = shape.attributes.uv;
     for (let i = 0; i < 24; i++) { const side = Math.floor(i / 4); uv.setXY(i, (uv.getX(i) * (side < 2 ? d : w)) / 1.7, (uv.getY(i) * (side === 2 || side === 3 ? d : h)) / 1.7); }
+    if (drop) { const p = shape.attributes.position; for (let i = 0; i < 24; i++) if (p.getY(i) > 0 && p.getX(i) > 0) p.setY(i, p.getY(i) - drop); }
     const m = new Mesh(shape, material); m.position.set(x, y + h / 2, z); m.rotation.y = turn; m.castShadow = m.receiveShadow = true; scene.add(m);
   };
 }
@@ -173,9 +174,56 @@ function library(scene, night, box, glass, lit, egg, z0) {
   return (open, dt) => { doors(open, dt); const h = hourNow(); hours.rotation.z = -((h % 12) / 12) * Math.PI * 2; minutes.rotation.z = -(h % 1) * Math.PI * 2; };
 }
 
+/** One big chocolate chip cookie. */
+function cookie(size) {
+  const g = new Group(), dough = new MeshLambertMaterial({ color: "#d99a4e", emissive: "#8a5420", emissiveIntensity: 0.35 }), chip = new MeshLambertMaterial({ color: "#4a2614" }), ball = new SphereGeometry(1, 10, 8);
+  const base = new Mesh(new SphereGeometry(1, 22, 14), dough); base.scale.set(size, size, size * 0.24); g.add(base);
+  [[0, 0.1], [0.5, 0.42], [-0.5, 0.45], [0.62, -0.25], [-0.62, -0.18], [0.12, -0.62], [-0.2, 0.75], [0.25, 0.8], [-0.28, -0.35]].forEach(([x, y]) => { for (const s of [-1, 1]) { const m = new Mesh(ball, chip); m.position.set(x * size, y * size, s * size * 0.24 * Math.sqrt(1 - x * x - y * y)); m.scale.set(size * 0.12, size * 0.12, size * 0.06); g.add(m); } });
+  return g;
+}
+/** The Student Service Center, front to the west: two tall brick fins, glass between them, a long wing with a balcony roof, and the cafe under the canopy. */
+function ssc(scene, box, glass, lit, night, egg, pine, z0) {
+  const wall = brickwork(scene), SAND = "#f2d8ab", DARK = "#26231f", WOOD = "#8a5a36", pane = night ? "#ffd98f" : "#3a5866", win = night ? lit : glass;
+  box.add(19, 0.05, z0 + 44, 9.6, 0.13, 27, PAVE);
+  for (const z of [38, 44.2]) wall(25.2, 0, z0 + z, 7.4, 11.8, 0.9, 0, 2.8);
+  // The glass tower between the fins
+  box.add(29, 3.5, z0 + 41.1, 9, 6.7, 5.3, SAND).add(29, 10.2, z0 + 41.1, 9.4, 0.3, 5.3, "#b9a27c");
+  for (const y of [4.5, 7.5]) { win.add(24.45, y, z0 + 41.1, 0.14, 2, 5.2, pane); for (let i = 0; i < 5; i++) box.add(24.36, y, z0 + 39 + i * 1.05, 0.06, 2, 0.08, DARK); box.add(24.36, y + 1.2, z0 + 41.1, 0.06, 0.07, 5.2, DARK); }
+  // The long wing on the right, two floors under a wide roof
+  box.add(30, 0, z0 + 50.4, 11.6, 6.6, 11.6, SAND).add(29.4, 6.6, z0 + 50.8, 13.4, 1.15, 13, SAND).add(29.2, 3.2, z0 + 50.6, 12.4, 0.5, 12.2, "#dcc193");
+  for (let i = 0; i < 4; i++) for (const y of [0.7, 4]) { const z = z0 + 46 + i * 2.7; win.add(24.14, y, z, 0.14, 2.1, 2.2, pane); for (const k of [-0.55, 0.55]) box.add(24.05, y, z + k, 0.06, 2.1, 0.07, DARK); box.add(24.05, y + 1.4, z, 0.06, 0.07, 2.2, DARK); }
+  for (const z of [47.35, 52.75]) wall(24, 0, z0 + z, 0.5, 3.2, 0.5);
+  const name = new Mesh(new PlaneGeometry(11.4, 1.07), new MeshBasicMaterial({ map: sign("STUDENT SERVICE CENTER", "#e6cfa3", "#8a5b06"), color: night ? "#d8c6b0" : "#ffffff" })); name.position.set(22.68, 7.17, z0 + 50.9); name.rotation.y = -Math.PI / 2; scene.add(name);
+  // The low brick part on the left with its balcony
+  wall(30, 0, z0 + 34.4, 11.4, 7.4, 6.4); box.add(29.6, 7.4, z0 + 34.4, 12.4, 0.5, 6.6, SAND).add(23.6, 3.3, z0 + 34.2, 1.6, 0.3, 5, SAND);
+  for (const y of [0.8, 4]) { win.add(24.26, y, z0 + 34.2, 0.14, 2, 4, pane); for (const k of [-1, 0, 1]) box.add(24.17, y, z0 + 34.2 + k, 0.06, 2, 0.07, DARK); }
+  for (let i = 0; i < 9; i++) box.add(22.9, 3.6, z0 + 31.9 + i * 0.58, 0.06, 0.95, 0.06, DARK); box.add(22.9, 4.5, z0 + 34.2, 0.1, 0.08, 4.9, DARK);
+  // Canopy on thin posts, and steps to the wing
+  box.add(22.2, 3.5, z0 + 45.1, 4.8, 0.2, 14.8, DARK); for (const z of [45.4, 48.8, 52.2]) box.add(20.1, 0, z0 + z, 0.14, 3.5, 0.14, DARK);
+  for (let i = 0; i < 3; i++) box.add(23.1 + i * 0.5, 0, z0 + 48.8, 1.9 - i * 0.5, 0.2 + i * 0.16, 6.4, i % 2 ? "#a79d90" : STONE);
+  // The cafe: a bright room, a menu, shelves and the counter with cookies
+  lit.add(27.4, 0.1, z0 + 41.1, 0.2, 3.4, 5.3, "#c98d55").add(25.4, 0.12, z0 + 41.1, 4, 0.05, 5.3, "#e9d2a6").add(25.4, 3.36, z0 + 41.1, 4, 0.08, 5.3, "#fff1cf");
+  for (const y of [1.5, 2.3]) { lit.add(27.1, y, z0 + 43, 0.4, 0.07, 1.3, WOOD); for (let i = 0; i < 4; i++) lit.add(27.1, y + 0.07, z0 + 42.55 + i * 0.3, 0.22, 0.34 + (i % 2) * 0.1, 0.2, ["#d13512", "#ffb627", "#0f6a57", "#f6efe0"][(i + (y > 2 ? 1 : 0)) % 4]); }
+  const c = document.createElement("canvas"); c.width = 512; c.height = 288; const g = c.getContext("2d"); g.fillStyle = "#1d2a26"; g.fillRect(0, 0, 512, 288); g.textAlign = "center"; g.fillStyle = "#ffcf5c"; g.font = "700 62px Georgia, serif"; g.fillText("Today", 256, 78); g.fillStyle = "#fff6e2"; g.font = "600 50px Georgia, serif"; g.fillText("1 past paper", 256, 160); g.fillText("= 3 cookies", 256, 226);
+  const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 4; const menu = new Mesh(new PlaneGeometry(2.5, 1.4), new MeshBasicMaterial({ map })), stand = new Mesh(new BoxGeometry(2.7, 1.9, 0.12), new MeshLambertMaterial({ color: WOOD })), board = new Group(); // a board outside, where everybody reads it
+  stand.position.set(0, 0.95, 0); menu.position.set(0, 1.1, 0.07); board.add(stand, menu); board.position.set(19.9, 0.1, z0 + 37.9); board.rotation.set(-0.12, -1.25, 0, "YXZ"); scene.add(board);
+  box.add(22.6, 0.1, z0 + 41.1, 1, 1.1, 5, WOOD).add(22.5, 1.2, z0 + 41.1, 1.4, 0.12, 5.2, "#efe6d6"); for (let i = 0; i < 9; i++) box.add(22.08, 0.2, z0 + 38.9 + i * 0.55, 0.05, 0.9, 0.42, i % 2 ? "#a36c42" : "#955f38");
+  for (let i = 0; i < 9; i++) box.add(20.7, 3, z0 + 38.85 + i * 0.57, 1.5, 0.08, 0.57, i % 2 ? "#fff4e2" : "#d13512", 0, 0).add(19.97, 2.72, z0 + 38.85 + i * 0.57, 0.06, 0.34, 0.57, i % 2 ? "#fff4e2" : "#d13512");
+  for (const [z, n] of [[39.3, 4], [40.3, 6], [42.6, 3]]) { egg.add(22.45, 1.3, z0 + z, 0.95, 0.09, 0.95, "#ffffff"); for (let i = 0; i < n; i++) egg.add(22.45 + (i % 3 - 1) * 0.14, 1.38 + i * 0.1, z0 + z + (i % 2 - 0.5) * 0.12, 0.62, 0.15, 0.62, i % 2 ? "#d99a4e" : "#b9762f"); }
+  // Tables under umbrellas
+  const tables = [[17.4, 34.4], [17.2, 48.6], [18.2, 53.6]];
+  tables.forEach(([x, z], n) => {
+    box.add(x, 0, z0 + z, 0.12, 3.1, 0.12, "#f3efe6"); egg.add(x, 0.95, z0 + z, 1.9, 0.14, 1.9, "#efe6d6"); pine.add(x, 2.7, z0 + z, 3.7, 1.1, 3.7, n % 2 ? "#ffb627" : "#d13512");
+    for (const s of [-1, 1]) box.add(x, 0.1, z0 + z + s * 1.35, 0.6, 0.5, 0.6, WOOD);
+    egg.add(x, 0.6, z0 + z + 1.35, 0.62, 1.1, 0.5, ["#1f5e8c", "#0c6350", "#f0ede4"][n]).add(x, 1.6, z0 + z + 1.35, 0.5, 0.52, 0.5, "#4a3327");
+  });
+  const big = cookie(1.55); big.position.set(25.2, 13.1, z0 + 41.1); scene.add(big); box.add(25.2, 10.4, z0 + 41.1, 0.16, 1.4, 0.16, DARK);
+  return { tables, big };
+}
+
 // The three academic blocks: a cream part and a brick part each. The numbers are height and length.
 const BLOCKS = [[[13, 12], [11, 6]], [[12.5, 12], [10.5, 9]], [[12.5, 13], [11, 8]]], GAP = 2.4;
-function campus(scene, box, glass, lit, night, egg, green, z0) {
+function campus(scene, box, glass, lit, night, egg, green, pine, z0) {
   const zones = {}, doors = {}, trees = [];
   box.add(0, 0.02, z0 + 38, 78, 0.1, 82, LAWN).add(-15, 0.05, z0 + 42, 4.5, 0.12, 74, PAVE).add(0, 0.05, z0 + 9, 64, 0.12, 4, PAVE).add(0, 0.05, z0 + 80, 90, 0.12, 9, PAVE);
   box.add(-7, 0.06, z0 + 24, 2, 0.12, 34, "#cdbfae", 0.5).add(8, 0.06, z0 + 24, 2, 0.12, 34, "#cdbfae", -0.45);
@@ -203,7 +251,7 @@ function campus(scene, box, glass, lit, night, egg, green, z0) {
     for (let k = 0; k < Math.floor(len / 3); k++) box.add(x, h + 0.9, z - 2 - k * 3, 9, 0.14, 2.4, "#27394a", 0, 0.32); // solar panels
     return z - len - (kind === "b" ? GAP : 0);
   }, z0 + 78);
-  [[30, 44, 13, 9, 22], [31, 16, 12, 8, 15]].forEach(([x, z, w, h, d]) => {
+  [[31, 16, 12, 8, 15]].forEach(([x, z, w, h, d]) => {
     box.add(x, 0, z0 + z, w, h, d, BRICK).add(x, h, z0 + z, w + 0.3, 0.35, d + 0.3, STONE);
     for (let f = 0; f < 3; f++) for (let k = 0; k < Math.floor(d / 2.4); k++) windows(glass, lit, night, x - w / 2 - 0.05, 0.9 + f * 2.6, z0 + z - d / 2 + 1.5 + k * 2.4, 0.16, 1.4, 1.2, 0);
   });
@@ -212,14 +260,17 @@ function campus(scene, box, glass, lit, night, egg, green, z0) {
   for (let i = 0; i < 12; i++) egg.add(-10 + i * 2.1, 0, z0 + 73, 1.6, 2, 1.6, LEAF[(i + 1) % 3]);
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box.add(s * (6.6 + i * 3.4), 0.1, z0 + 6.2, 3, 0.7, 0.9, LEAF[1]); // hedges
   for (const [x, z, t] of [[-3, 30, 0.2], [5, 42, -0.3], [12, 26, 1]]) box.add(x, 0.5, z0 + z, 2.6, 0.14, 0.7, "#d7bb3c", t).add(x, 0.8, z0 + z - 0.35, 2.6, 0.6, 0.1, "#d7bb3c", t);
-  for (const [x, z, s] of [[-6, 50, 1.25], [14, 56, 1.1], [19, 36, 1.3], [-17.6, 12, 0.8], [17, 12, 0.85], [20, 66, 1], [2, 62, 0.8], [-18.6, 34, 0.7], [22, 24, 1], [-18.6, 58, 0.75]]) { green(x, z0 + z, s, rnd() < 0.5); trees.push([x, z, 0.5 + 0.5 * s]); }
+  for (const [x, z, s] of [[-6, 50, 1.25], [14, 56, 1.1], [16.5, 28, 1.1], [-17.6, 12, 0.8], [17, 12, 0.85], [20, 66, 1], [2, 62, 0.8], [-18.6, 34, 0.7], [22, 24, 1], [-18.6, 58, 0.75]]) { green(x, z0 + z, s, rnd() < 0.5); trees.push([x, z, 0.5 + 0.5 * s]); }
   // The paper box on the lawn
   box.add(3, 0, z0 + 52, 4.4, 0.25, 4.4, PAVE).add(3, 0.25, z0 + 52, 2.6, 3.2, 2.2, "#d13512").add(3, 3.45, z0 + 52, 3, 0.35, 2.6, "#10202e").add(3, 2.5, z0 + 53.12, 1.9, 0.22, 0.1, "#10202e");
+  const { tables, big } = ssc(scene, box, glass, lit, night, egg, pine, z0); tables.forEach(([x, z]) => trees.push([x, z, 1])); trees.push([19.9, 37.9, 1.1]);
+  zones.cafe = new Box3(new Vector3(21.4, 0, z0 + 31), new Vector3(36.6, 11.9, z0 + 57.4));
+  doors.cafe = { x: 19.2, z: 42.4 };
   zones.library = new Box3(new Vector3(-25, 0, z0 - 13), new Vector3(25, 12.6, z0 + 3.5));
   zones.upload = new Box3(new Vector3(0.6, 0, z0 + 49.6), new Vector3(5.4, 6.5, z0 + 54.4));
   doors.library = { x: 0, z: 7.4, inX: 0, inZ: -1.5 };
   doors.upload = { x: 3, z: 56.4 };
-  return { zones, doors, trees };
+  return { zones, doors, trees, big };
 }
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -228,11 +279,12 @@ const PATH = [ // camera place, then the point it looks at
 ];
 
 const VIEWS = { // where the camera looks from in the campus: turn, height angle, distance, and the point it looks at
-  all: [0.42, 0.5, 86, -6, 3, 36], b1: [1.2, 0.3, 40, -22, 6, 69], b2: [1.2, 0.3, 42, -22, 6, 47], b3: [1.05, 0.3, 42, -22, 6, 24], library: [0.06, 0.2, 45, 0, 6, 0], upload: [0.55, 0.28, 21, 3, 3, 52],
+  all: [0.12, 0.55, 88, -2, 2, 38], cafe: [-1.3, 0.12, 18.5, 21, 4.1, 41.2], b1: [1.2, 0.3, 40, -22, 6, 69], b2: [1.2, 0.3, 42, -22, 6, 47], b3: [1.05, 0.3, 42, -22, 6, 24], library: [0.06, 0.2, 45, 0, 6, 0], upload: [0.55, 0.28, 21, 3, 3, 52],
 };
 const SHEETS = 26;
 // What the walking student cannot pass: x from, x to, z from, z to
-const WALLS = [[-60, -19.6, 3, 90], [-26, 26, -14, 3.6], [23.5, 36.5, 33, 55], [25, 37, 8.5, 23.5], [1.6, 4.4, 50.8, 53.2]];
+const WALLS = [[-60, -19.6, 3, 90], [-26, 26, -14, 3.6], [23.6, 36.6, 31, 57.4], [25, 37, 8.5, 23.5], [21.4, 24, 37.4, 44.8], [1.6, 4.4, 50.8, 53.2]];
+const OUTSIDE = ["upload", "cafe"]; // places without a door: he stays in view
 const turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /** Draws into the canvas. Without `campus`, go(0) is the mosque and go(1) the library.
@@ -268,7 +320,7 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
   };
   mosque(scene, night, box, lit);
   const tick = library(scene, night, box, glass, lit, egg, Z);
-  const { zones, doors, trees } = campus(scene, box, glass, lit, night, egg, green, Z);
+  const { zones, doors, trees, big } = campus(scene, box, glass, lit, night, egg, green, pine, Z);
 
   // Between them: a green city with one long avenue
   box.add(27, 0.02, 92, 7, 0.08, 118, "#59616a").add(27, 0.07, 92, 0.3, 0.06, 118, "#e8d9a0");
@@ -310,13 +362,14 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
 
   // The campus you can touch: sheets of paper over each block, a frame around the chosen one, and a camera that turns
   const ids = Object.keys(zones), counts = Object.fromEntries(ids.map((k) => [k, 0])), view3 = [...VIEWS.all], want = [...VIEWS.all];
-  let sheets, frameBox, courier, trip = null, picked = null, hover = null, rest = 0;
+  let sheets, frameBox, courier, snack, meal = null, trip = null, picked = null, hover = null, rest = 0;
   if (ask) {
     sheets = new Pile(cube, night ? new MeshBasicMaterial() : paint());
     for (let i = 0; i < SHEETS * ids.length; i++) sheets.add(0, -9, 0, 0.01, 0.01, 0.01, i % 5 ? "#ffffff" : "#ffe08a");
     sheets = sheets.build(scene, false);
     frameBox = new LineSegments(new EdgesGeometry(cube), new LineBasicMaterial({ color: "#ffb627", fog: false })); frameBox.visible = false; scene.add(frameBox);
     courier = new Mesh(cube, new MeshBasicMaterial({ color: "#fff4c2" })); courier.visible = false; scene.add(courier);
+    snack = cookie(0.42); snack.visible = false; scene.add(snack);
   }
   // The student. Places are inside the campus, so without Z.
   const kid = ask && { ...makeKid(scene, night), x: -5, z: 38, face: -2.28, speed: 0, up: 0, vy: 0, size: 1, inside: null, near: null, goal: null, stuck: 0, hops: 0 };
@@ -330,7 +383,7 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
   const busy = () => { const [x, y] = pushes(); return Boolean(x || y || kid?.goal || kid?.up || kid?.hops || (kid?.inside && kid.size > 0.02)); };
   function enter(id) {
     kid.near = id; kid.goal = null; keys.clear(); stick.off = true;
-    if (id !== "upload") kid.inside = id;
+    if (!OUTSIDE.includes(id)) kid.inside = id;
     if (picked !== id) ask.onEnter(id);
   }
   function comeOut() {
@@ -377,6 +430,7 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
       if (wish > 0.3) kid.face += turnTo(kid.face, Math.atan2(vx, vz)) * (1 - Math.exp(-dt * 13));
       if (kid.goal && dt) { kid.stuck = real < wish * 0.3 ? kid.stuck + dt : 0; if (kid.stuck > 0.45) { if (kid.goal.door) { kid.x = kid.goal.x; kid.z = kid.goal.z; } kid.goal = null; } }
       let close = null; for (const id in doors) if (Math.hypot(doors[id].x - kid.x, doors[id].z - kid.z) < (kid.near === id ? 2.9 : 1.9)) close = id;
+      if (picked === "cafe" && kid.near === "cafe" && kid.speed < 0.5) kid.face += turnTo(kid.face, -0.75) * (1 - Math.exp(-dt * 6)); // he turns to you
       if (!close) kid.near = null; else if (kid.near !== close && (!picked || picked === close)) enter(close);
     }
     if (kid.hops && !kid.up) { kid.hops--; kid.vy = 8.5; }
@@ -389,6 +443,14 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
     const v = picked ? VIEWS[picked] : map ? VIEWS.all : null;
     if (!v) { want[1] = 0.27; want[2] = 17.5; return; }
     v.forEach((n, i) => { want[i] = n; }); want[0] = view3[0] + turnTo(view3[0], v[0]);
+  }
+  function eat(now) { // cookies fly from the counter into his mouth, one after the other
+    if (!meal) return;
+    const q = Math.min(1, (now - meal.start) / 750), s = q * q * (3 - 2 * q);
+    if (q < 0) return;
+    snack.visible = true; snack.position.set(lerp(22.4, kid.x + Math.sin(kid.face) * 0.6, s), lerp(2, 2.1 + kid.up, s) + Math.sin(q * Math.PI) * 1.5, Z + lerp(40.3, kid.z + Math.cos(kid.face) * 0.6, s)); snack.rotation.set(q * 5, q * 7, 0); snack.scale.setScalar(q > 0.85 ? Math.max(0.05, (1 - q) / 0.15) : 1);
+    kid.chew(q > 0.5 ? 1 : 0);
+    if (q === 1) { ask.onBite(); snack.visible = false; meal = --meal.left ? { left: meal.left, start: now + 260 } : null; kid.chew(0); if (!meal) kid.hops = 1; }
   }
   const mid = new Vector3(), dims = new Vector3(), spot = new Vector3(), far = new Vector3();
   function papers(t) {
@@ -432,8 +494,8 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     for (const id of ids) {
       const el = ask.labels[id]; if (!el) continue;
-      zones[id].getCenter(spot); spot.y = zones[id].max.y + (id === "upload" ? 0.5 : 1.5);
-      if (!map && !picked && id[0] === "b") spot.set(-19, 6.4, Z + doors[id].z); // over the door while walking
+      zones[id].getCenter(spot); spot.y = zones[id].max.y + (id === "upload" ? 0.5 : id === "cafe" ? 3.4 : 1.5);
+      if (!map && !picked && id === "cafe") spot.set(20.5, 5, Z + 41); else if (!map && !picked && id[0] === "b") spot.set(-19, 6.4, Z + doors[id].z); // over the door while walking
       spot.project(camera);
       const x = (spot.x * 0.5 + 0.5) * w, y = (0.5 - spot.y * 0.5) * h, out = spot.z > 1 || x < -30 || x > w + 30 || y < (map || picked ? 0 : -500) || y > h - 62, half = el.offsetWidth / 2 + 6;
       el.style.visibility = out ? "hidden" : "visible";
@@ -494,8 +556,8 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
     camera.setViewOffset(w, h, (right / 2) * (1 - line), ((bottom - top) / 2) * (1 - line), w, h);
   }
   function draw(t, dt = 0) {
-    move(t); tick(going > 0 || kid?.inside === "library" || (kid && Math.hypot(kid.x, kid.z - 7.4) < 4.5), dt);
-    if (ask) { step(dt); papers(t); orbit(dt, t); } else if (cover) facade(dt, t); else { eye.getPoint(now, camera.position); aim.getPoint(now, look); camera.position.x += sway * 2.2; }
+    big.rotation.y = calm ? 0.9 : t * 0.7; move(t); tick(going > 0 || kid?.inside === "library" || (kid && Math.hypot(kid.x, kid.z - 7.4) < 4.5), dt);
+    if (ask) { step(dt); eat(performance.now()); papers(t); orbit(dt, t); } else if (cover) facade(dt, t); else { eye.getPoint(now, camera.position); aim.getPoint(now, look); camera.position.x += sway * 2.2; }
     camera.lookAt(look);
     renderer.render(scene, camera);
     if (ask) labels();
@@ -526,7 +588,7 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
     enter() { going = 0.001; },
     pick(id) { // null closes the shelf and the student walks on
       const before = picked; picked = id; hover = null;
-      if (!id) { kid.goal = null; comeOut(); } else if (kid.inside !== id && !(id === "upload" && kid.near === "upload")) runTo(id);
+      if (!id) { kid.goal = null; comeOut(); } else if (kid.inside !== id && !(OUTSIDE.includes(id) && kid.near === id)) runTo(id);
       if (id || before || !kid.shown) aimCamera();
       if (!kid.shown) { kid.shown = true; if (!id) { want[0] = 0.857; view3[0] = 0.5; } }
       run(); if (calm) draw(0);
@@ -537,6 +599,11 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
     turn(by) { want[0] += by; rest = 0; if (calm) draw(0); },
     count(next) { Object.assign(counts, next); if (calm) draw(0); },
     send(to) { if (!calm && zones[to]) trip = { to, start: performance.now() }; if (!calm) kid.hops = 3; },
+    feed(n) { // false when nothing will move
+      if (calm || kid.near !== "cafe") return false;
+      if (meal) meal.left += n; else meal = { left: n, start: performance.now() };
+      return true;
+    },
     go(v) { if (!Number.isFinite(v)) return; goal = Math.min(1, Math.max(0, v)); if (calm) { now = goal; draw(0); } },
     stop() {
       hands.forEach(([k, f]) => canvas.removeEventListener(k, f)); wide.forEach(([k, f]) => removeEventListener(k, f));
