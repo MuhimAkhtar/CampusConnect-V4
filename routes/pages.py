@@ -91,7 +91,12 @@ def upload():
 def course(code):
     if slug(code) != code:
         return redirect(f'/past-papers/{slug(code)}', 301)
-    found = next((c for c in courses(safe_papers()) if c[0] == code), None)
+    try:
+        found = next((c for c in courses(all_papers()) if c[0] == code), None)
+    except PyMongoError:  # not a 404, or search engines would drop the page
+        page = send('Past papers - CampusConnect', 'Please try again in a minute.', status=503)
+        page.headers['Retry-After'] = '60'
+        return page
     if not found:
         return send('Course not found - CampusConnect', 'No past papers for this course yet.', status=404, index=False)
     _, shown, name, papers = found
@@ -148,7 +153,10 @@ def robots():
 
 @bp.get('/sitemap.xml')
 def sitemap():
-    papers = safe_papers()
+    try:
+        papers = all_papers()
+    except PyMongoError:  # never hand out a list without the courses
+        return Response('Please try again in a minute.', 503, {'Retry-After': '60'})
     newest = papers[0]['at'][:10] if papers and papers[0]['at'] else None
     rows = [('/', newest), ('/past-papers', newest), ('/gpa-calculator', None), ('/merit-calculator', None), ('/register', None), ('/login', None)]
     rows += [(f'/past-papers/{s}', max((p['at'][:10] for p in g if p['at']), default=None)) for s, _, _, g in courses(papers)]

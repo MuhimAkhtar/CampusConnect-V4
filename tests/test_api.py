@@ -10,6 +10,8 @@ from unittest.mock import patch
 os.environ.update(MONGO_URI=os.environ.get('TEST_MONGO_URI', 'mongodb://127.0.0.1:27017'), MONGO_DB=f'cc_test_{os.getpid()}',
                   MAIL_PASSWORD='', R2_ACCOUNT_ID='', SECRET_KEY='a-secret-only-for-these-tests')
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pymongo.errors import PyMongoError  # noqa: E402
+
 import app as site  # noqa: E402
 import database  # noqa: E402
 from helpers import now  # noqa: E402
@@ -221,6 +223,14 @@ class PapersAndPages(Base):
             self.assertEqual(self.client().get(url).status_code, 200, url)
         self.assertIn('noindex', self.client().get('/rides').text)
         self.assertEqual(self.client().get('/whatever').status_code, 404)
+
+    def test_search_engines_keep_pages_when_the_database_is_away(self):
+        with patch('routes.pages.all_papers', side_effect=PyMongoError('away')):
+            for url in ('/past-papers/csc241', '/sitemap.xml'):
+                r = self.client().get(url)
+                self.assertEqual((r.status_code, r.headers['Retry-After']), (503, '60'), url)
+                self.assertNotIn('noindex', r.text)
+            self.assertEqual(self.client().get('/past-papers').status_code, 200)
 
     def test_private_api_needs_login(self):
         for url in ('rides', 'hostels', 'items', 'events', 'lost-found', 'messages', 'alerts', 'profile', 'dashboard', 'search?q=a', 'people?q=ab'):
