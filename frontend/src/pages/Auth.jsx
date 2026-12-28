@@ -6,13 +6,16 @@ import { api } from "../lib/api";
 import { play } from "../lib/sound";
 import { useStore } from "../lib/store";
 import Horizon from "../ui/Horizon";
+import Library from "../ui/Library";
 import { Field, Form, party } from "../ui/kit";
 
-function Frame({ title, sub, children }) {
+/** With `library`, the 3D library stands beside the form, or above it on a phone. */
+function Frame({ title, sub, children, library, leaving }) {
+  const card = useRef();
   useEffect(() => { document.title = `${title} - CampusConnect`; }, [title]);
   return (
-    <main id="main" className="relative grid min-h-[100dvh] place-items-center px-4 pt-24 pb-10"><div className="fixed inset-0 overflow-hidden"><Horizon className="size-full" /></div>
-      <motion.div initial={{ y: 60, opacity: 0, scale: 0.96 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: "spring", duration: 0.7, bounce: 0.25 }} className="relative w-full max-w-md rounded-[2rem] bg-bg p-7 shadow-lift md:p-9"><h1 className="text-2xl md:text-3xl">{title}</h1>{sub && <p className="mt-2 mb-6 text-mute">{sub}</p>}{children}</motion.div></main>
+    <main id="main" className={`relative grid min-h-[100dvh] px-4 ${library ? "content-end justify-items-center pt-[max(15rem,34svh)] pb-4 lg:content-center lg:justify-items-end lg:pt-24 lg:pr-[max(2rem,6vw)] lg:pb-10" : "place-items-center pt-24 pb-10"}`}><div className="fixed inset-0 overflow-hidden"><Horizon className="size-full" />{library && <Library ref={library} card={card} />}</div>
+      <motion.div ref={card} inert={leaving} initial={{ y: 60, opacity: 0, scale: 0.96 }} animate={leaving ? { y: 0, opacity: 0, scale: 0.94 } : { y: 0, opacity: 1, scale: 1 }} transition={{ type: "spring", duration: 0.7, bounce: 0.25 }} className="relative w-full max-w-md rounded-[2rem] bg-bg p-7 shadow-lift md:p-9"><h1 className="text-2xl md:text-3xl">{title}</h1>{sub && <p className="mt-2 mb-6 text-mute">{sub}</p>}{children}</motion.div></main>
   );
 }
 export function Password({ label = "Password", name = "password", fresh, ...p }) {
@@ -25,10 +28,16 @@ export function Password({ label = "Password", name = "password", fresh, ...p })
   );
 }
 export function Login() {
-  const { signedIn, toast } = useStore(), { state } = useLocation();
+  const { signedIn, toast } = useStore(), { state } = useLocation(), library = useRef(), [leaving, setLeaving] = useState(false);
+  async function enter({ user }) { // through the library door, then to the campus
+    setLeaving(true);
+    await library.current?.enter();
+    toast(`Hi, ${user.name.split(" ")[0]}!`);
+    signedIn(user);
+  }
   return (
-    <Frame title="Welcome back" sub={state?.to ? "Log in to open that page." : "Your campus is waiting."}>
-      <Form to="/auth/login" button="Log in" onDone={({ user }) => { toast(`Hi, ${user.name.split(" ")[0]}!`); signedIn(user); }}><Field label="Email" name="email" type="email" autoComplete="email" inputMode="email" required placeholder="fa24-bse-000@isbstudent.comsats.edu.pk" /><Password /></Form>
+    <Frame library={library} leaving={leaving} title="Welcome back" sub={state?.to ? "Log in to open that page." : "Your campus is waiting."}>
+      <Form to="/auth/login" button="Log in" onDone={enter}><Field label="Email" name="email" type="email" autoComplete="email" inputMode="email" required placeholder="fa24-bse-000@isbstudent.comsats.edu.pk" /><Password /></Form>
       <p className="mt-5 flex flex-wrap justify-between gap-3"><Link className="link" to="/forgot-password">Forgot password?</Link><Link className="link" to="/register">Make an account</Link></p>
     </Frame>
   );

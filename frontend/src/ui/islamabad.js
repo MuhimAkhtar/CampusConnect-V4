@@ -172,8 +172,9 @@ const WALLS = [[-60, -19.6, 3, 90], [-26, 26, -14, 3.6], [23.5, 36.5, 33, 55], [
 const turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /** Draws into the canvas. Without `campus`, go(0) is the mosque and go(1) the library.
- *  With `campus` = { labels, onPick, onEnter, onLeave, onWalk, onMove, onJump, inset }, the visitor walks a student around and picks a building. */
-export function startIslamabad(canvas, { calm, campus: ask }) {
+ *  With `campus` = { labels, onPick, onEnter, onLeave, onWalk, onMove, onJump, inset }, the visitor walks a student around and picks a building.
+ *  With `front`, a function that tells how much of the view a form covers, it shows the front of the library. */
+export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   seed = 7;
   const hour = hourNow(), night = hour < 5.7 || hour >= 18.6, sky = skyAt(hour), scene = new Scene(), camera = new PerspectiveCamera(45, 1, 0.5, 900), Z = 148;
@@ -419,9 +420,19 @@ export function startIslamabad(canvas, { calm, campus: ask }) {
 
   const V = (n) => new CatmullRomCurve3(PATH.map((q) => new Vector3(...q[n])), false, "centripetal"), eye = V(0), aim = V(1), look = new Vector3();
   let goal = 0, now = 0, loop = 0, seen = false, last = 0, frames = 0, slow = 0, ratio = Math.min(devicePixelRatio, 1.75), mouse = 0, sway = 0;
+  let came = 0, going = 0; // the front view: how far the camera has arrived, and how far it is through the door
+  function facade(dt, t) {
+    came = calm ? 1 : came + (1 - came) * (1 - Math.exp(-dt * 1.5)); if (going) going = Math.min(1, going + dt / 0.95);
+    const w = canvas.clientWidth, h = canvas.clientHeight, { right, bottom } = cover(), top = 70, q = going * going * (3 - 2 * going);
+    const tall = 2 * Math.tan((camera.fov * Math.PI) / 360), d = Math.max((25 / (tall * camera.aspect)) * (w / Math.max(80, w - right)), (16.5 / tall) * (h / Math.max(80, h - bottom - top)));
+    const a = 0.16 * Math.sin(t * 0.16) + sway * 0.25 + (1 - came) * 0.7, far = Math.min(74, d) * (1 + (1 - came) * 0.45);
+    look.set(0, lerp(6.4, 2.9, q), Z); camera.position.set(lerp(Math.sin(a) * far, 0, q), lerp(6.2 + (1 - came) * 9, 2.9, q), Z + lerp(Math.cos(a) * far, 1.9, q));
+    if (going === 1) look.z = Z - 9;
+    camera.setViewOffset(w, h, (right / 2) * (1 - q), ((bottom - top) / 2) * (1 - q), w, h);
+  }
   function draw(t, dt = 0) {
     move(t); tick();
-    if (ask) { step(dt); papers(t); orbit(dt, t); } else { eye.getPoint(now, camera.position); aim.getPoint(now, look); camera.position.x += sway * 2.2; }
+    if (ask) { step(dt); papers(t); orbit(dt, t); } else if (cover) facade(dt, t); else { eye.getPoint(now, camera.position); aim.getPoint(now, look); camera.position.x += sway * 2.2; }
     camera.lookAt(look);
     renderer.render(scene, camera);
     if (ask) labels();
@@ -449,6 +460,7 @@ export function startIslamabad(canvas, { calm, campus: ask }) {
   size();
   renderer.shadowMap.autoUpdate = false; // nothing large moves, so one shadow picture is enough
   return {
+    enter() { going = 0.001; },
     pick(id) { // null closes the shelf and the student walks on
       const before = picked; picked = id; hover = null;
       if (!id) { kid.goal = null; comeOut(); } else if (kid.inside !== id && !(id === "upload" && kid.near === "upload")) runTo(id);
