@@ -1,6 +1,6 @@
 import { Upload } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { aiOn, rank } from "../lib/ai";
 import { forget, useLoad } from "../lib/api";
@@ -9,6 +9,7 @@ import { find, fold, paperParts, toCourses } from "../lib/search";
 import { AiSwitch } from "../ui/AiSwitch";
 import { Grid, PaperRow } from "../ui/cards";
 import { Busy, Chips, Empty, Field, Form, Loaded, Page, PdfDrop, Pick, party } from "../ui/kit";
+import { Campus } from "./Campus";
 import { PaperSearch } from "./PaperSearch";
 
 const TYPES = [["", "All"], ["Mid", "Midterm"], ["Final", "Final"], ["Quiz", "Quiz"]];
@@ -20,6 +21,7 @@ export function Papers() {
   // Old links used subject=, course_code= and so on. They still open the right papers.
   const [text, setText] = useState(() => params.get("q") ?? [params.get("subject"), params.get("course_code"), params.get("instructor_name")].filter(Boolean).join(" "));
   const [type, setType] = useState(params.get("type") ?? params.get("exam_type") ?? ""), [year, setYear] = useState(params.get("year") ?? params.get("exam_year") ?? "");
+  const campus = useRef(null), [place] = useState(() => params.get("place"));
   const [ai, setAi] = useState(aiOn), [near, setNear] = useState([]), [most, setMost] = useState(STEP);
   const q = useDeferredValue(text.trim()), papers = load.data?.papers ?? [];
   const years = useMemo(() => [...new Set(papers.map((p) => p.year).filter(Boolean))].sort((a, b) => b - a), [papers]);
@@ -39,7 +41,8 @@ export function Papers() {
   return (
     <Page wide title="COMSATS past papers" sub="Search by subject, course code or teacher. Every paper is free." action={upload}>
       <div className="grid gap-4">
-        <PaperSearch big value={text} onChange={setText} onPick={(c) => nav(`/past-papers/${c.slug}`)} />
+        <PaperSearch big value={text} onChange={setText} onPick={(c) => (campus.current ? campus.current(c) : nav(`/past-papers/${c.slug}`))} />
+        <Campus papers={found} ready={Boolean(load.data)} reload={load.reload} open={campus} first={place} />
         <div className="card p-4"><AiSwitch on={ai} onChange={setAi} text="Finds courses by topic, for example “sorting algorithms”" /></div>
         <div className="flex flex-wrap items-center gap-3"><Chips label="Exam type" options={TYPES} value={type} onChange={setType} />
           <select className="chip" aria-label="Year" value={year} onChange={(e) => setYear(e.target.value)}><option value="">Any year</option>{years.map((y) => <option key={y}>{y}</option>)}</select></div>
@@ -73,8 +76,9 @@ export function Course() {
   );
 }
 
-export function UploadPaper() {
-  const nav = useNavigate(), { data } = useLoad("/papers"), [file, setFile] = useState(null);
+/** The form for a new paper. `start` is a PDF that was already dropped somewhere. */
+export function UploadForm({ start, onDone, className = "" }) {
+  const { data } = useLoad("/papers"), [file, setFile] = useState(null);
   const [f, setF] = useState({ subject: "", code: "", year: String(new Date().getFullYear()), type: "Mid", semester: "", teacher: "" });
   const courses = useMemo(() => toCourses(data?.papers ?? []), [data]);
   const put = (k) => (e) => setF((o) => ({ ...o, [k]: e.target.value }));
@@ -88,19 +92,27 @@ export function UploadPaper() {
     const c = code && (code[1] + code[2]).toUpperCase(), match = c && courses.find((x) => x.slug === c.toLowerCase());
     setF((o) => ({ ...o, code: o.code || c || "", subject: o.subject || match?.subject || "", semester: o.semester || (sem ? (sem[1] + sem[2]).toUpperCase() : ""), year: y?.[0] ?? (sem ? `20${sem[2]}` : o.year), type: /final|terminal/i.test(name) ? "Final" : /mid/i.test(name) ? "Mid" : /quiz/i.test(name) ? "Quiz" : o.type }));
   }
+  useEffect(() => { if (start) take(start); }, [start]);
   return (
-    <Page back={["/past-papers", "Past papers"]} title="Share a past paper" sub="Name the file like CSC241 Final FA24 and the form fills itself.">
-      <Form className="card in-card max-w-2xl p-6 md:p-8" to="/papers" files={file ? [["pdf", [file]]] : []} button="Share paper" check={() => !file && "Please choose a PDF."} onDone={(r) => { forget(); party(); nav(`/past-papers/${r.slug}`); }}>
+      <Form className={className} to="/papers" files={file ? [["pdf", [file]]] : []} button="Share paper" check={() => !file && "Please choose a PDF."} onDone={(r) => { forget(); party(); onDone(r); }}>
         <PdfDrop file={file} setFile={take} />
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-4">
           <Field label="Course code" name="code" value={f.code} onChange={put("code")} placeholder="CSC241" required maxLength={20} />
           <Field label="Subject" name="subject" value={f.subject} onChange={put("subject")} list="subjects" placeholder="Object Oriented Programming" required maxLength={100} />
           <datalist id="subjects">{courses.map((c) => <option key={c.slug} value={c.subject}>{c.code}</option>)}</datalist>
           <Pick label="Exam" name="type" value={f.type} onChange={put("type")} options={TYPES.slice(1)} /><Field label="Year" name="year" type="number" inputMode="numeric" min="2000" max={new Date().getFullYear() + 1} value={f.year} onChange={put("year")} required />
-          <Field label="Semester (optional)" name="semester" value={f.semester} onChange={put("semester")} placeholder="FA24" maxLength={20} /><Field label="Teacher (optional)" name="teacher" value={f.teacher} onChange={put("teacher")} placeholder="Dr. Ahmed Khan" maxLength={80} />
+          <Field label="Semester" hint="Optional" name="semester" value={f.semester} onChange={put("semester")} placeholder="FA24" maxLength={20} /><Field label="Teacher" hint="Optional" name="teacher" value={f.teacher} onChange={put("teacher")} placeholder="Dr. Ahmed Khan" maxLength={80} />
         </div>
         {twin && <p className="rounded-2xl bg-sun/30 px-4 py-3">There is already a {f.type === "Mid" ? "midterm" : f.type.toLowerCase()} paper for {twin.code} {twin.year}. <a className="link" href={twin.file} target="_blank" rel="noopener">Check it</a> before you share yours.</p>}
       </Form>
+  );
+}
+
+export function UploadPaper() {
+  const nav = useNavigate();
+  return (
+    <Page back={["/past-papers", "Past papers"]} title="Share a past paper" sub="Name the file like CSC241 Final FA24 and the form fills itself.">
+      <UploadForm className="card in-card max-w-2xl p-6 md:p-8" onDone={(r) => nav(`/past-papers/${r.slug}`)} />
     </Page>
   );
 }

@@ -1,8 +1,8 @@
 // A small 3D Islamabad: Faisal Mosque under the Margalla Hills, the city, and the COMSATS campus on Park Road.
 // Everything is built from code, so there are no model files to download. North is -z. One unit is about 2.5 metres.
 import {
-  AmbientLight, BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, Group, HemisphereLight, IcosahedronGeometry,
-  InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Scene, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, WebGLRenderer,
+  AmbientLight, Box3, BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, EdgesGeometry, Float32BufferAttribute, Fog, Group, HemisphereLight, IcosahedronGeometry,
+  InstancedMesh, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Raycaster, Scene, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { hourNow } from "../lib/format";
 import { skyAt } from "./Horizon";
@@ -108,11 +108,20 @@ function library(scene, night, box, glass, lit, z0) {
   return () => { const h = hourNow(); hours.rotation.z = -((h % 12) / 12) * Math.PI * 2; minutes.rotation.z = -(h % 1) * Math.PI * 2; };
 }
 
-function campus(box, glass, lit, night, egg, green, z0) {
+// The three academic blocks: a cream part and a brick part each. The numbers are height and length.
+const BLOCKS = [[[13, 12], [11, 6]], [[12.5, 12], [10.5, 9]], [[12.5, 13], [11, 8]]], GAP = 2.4;
+function campus(scene, box, glass, lit, night, egg, green, z0) {
+  const zones = {};
   box.add(0, 0.02, z0 + 38, 78, 0.1, 82, LAWN).add(-15, 0.05, z0 + 42, 4.5, 0.12, 74, PAVE).add(0, 0.05, z0 + 9, 64, 0.12, 4, PAVE).add(0, 0.05, z0 + 80, 90, 0.12, 9, PAVE);
   box.add(-7, 0.06, z0 + 24, 2, 0.12, 34, "#cdbfae", 0.5).add(8, 0.06, z0 + 24, 2, 0.12, 34, "#cdbfae", -0.45);
   // Academic blocks along the west side: cream and brick by turns
-  [["c", 13, 12], ["b", 11, 6], ["c", 12.5, 12], ["b", 10.5, 9], ["c", 12.5, 13], ["b", 11, 8]].reduce((z, [kind, h, len], n) => {
+  BLOCKS.flatMap((parts, b) => parts.map(([h, len], i) => [i ? "b" : "c", h, len, b])).reduce((z, [kind, h, len, b], n) => {
+    if (kind === "c") {
+      const all = len + BLOCKS[b][1][1];
+      zones[`b${b + 1}`] = new Box3(new Vector3(-36.6, 0, z - all), new Vector3(-19.4, h + 1.2, z));
+      const board = new Mesh(new PlaneGeometry(9.4, 0.9), new MeshBasicMaterial({ map: sign(`ACADEMIC BLOCK ${b + 1}`), color: night ? "#e8d6bf" : "#ffffff" }));
+      board.position.set(-20.2, h + 0.95, z - len / 2); board.rotation.y = Math.PI / 2; scene.add(board);
+    }
     const m = z - len / 2, x = -29 + (kind === "c" ? 1.5 : 0), face = x + 7, floors = Math.round(h / 2.9);
     box.add(x, 0, m, 14, h, len, kind === "c" ? CREAM : BRICK).add(x, 0, m, 14.2, 2.9, len + 0.1, BRICK2).add(x, h, m, 14.4, 0.4, len + 0.2, kind === "c" ? "#c9a172" : BRICK2);
     for (let f = 0; f < floors; f++) {
@@ -122,8 +131,8 @@ function campus(box, glass, lit, night, egg, green, z0) {
       if (kind === "c" && f) box.add(face + 0.8, y - 0.5, m, 1.7, 0.9, 3, "#e6c696");
     }
     for (let k = 0; k < Math.floor(len / 3); k++) box.add(x, h + 0.9, z - 2 - k * 3, 9, 0.14, 2.4, "#27394a", 0, 0.32); // solar panels
-    return z - len;
-  }, z0 + 76);
+    return z - len - (kind === "b" ? GAP : 0);
+  }, z0 + 78);
   [[30, 44, 13, 9, 22], [31, 16, 12, 8, 15]].forEach(([x, z, w, h, d]) => {
     box.add(x, 0, z0 + z, w, h, d, BRICK).add(x, h, z0 + z, w + 0.3, 0.35, d + 0.3, STONE);
     for (let f = 0; f < 3; f++) for (let k = 0; k < Math.floor(d / 2.4); k++) windows(glass, lit, night, x - w / 2 - 0.05, 0.9 + f * 2.6, z0 + z - d / 2 + 1.5 + k * 2.4, 0.16, 1.4, 1.2, 0);
@@ -133,6 +142,11 @@ function campus(box, glass, lit, night, egg, green, z0) {
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box.add(s * (6.6 + i * 3.4), 0.1, z0 + 6.2, 3, 0.7, 0.9, LEAF[1]); // hedges
   for (const [x, z, t] of [[-3, 30, 0.2], [5, 42, -0.3], [12, 26, 1]]) box.add(x, 0.5, z0 + z, 2.6, 0.14, 0.7, "#d7bb3c", t).add(x, 0.8, z0 + z - 0.35, 2.6, 0.6, 0.1, "#d7bb3c", t);
   for (const [x, z, s] of [[-6, 50, 1.25], [14, 56, 1.1], [19, 36, 1.3], [-17.6, 12, 0.8], [17, 12, 0.85], [20, 66, 1], [2, 62, 0.8], [-18.6, 34, 0.7], [22, 24, 1], [-18.6, 58, 0.75]]) green(x, z0 + z, s, rnd() < 0.5);
+  // The paper box on the lawn
+  box.add(3, 0, z0 + 52, 4.4, 0.25, 4.4, PAVE).add(3, 0.25, z0 + 52, 2.6, 3.2, 2.2, "#d13512").add(3, 3.45, z0 + 52, 3, 0.35, 2.6, "#10202e").add(3, 2.5, z0 + 53.12, 1.9, 0.22, 0.1, "#10202e");
+  zones.library = new Box3(new Vector3(-25, 0, z0 - 13), new Vector3(25, 12.6, z0 + 3.5));
+  zones.upload = new Box3(new Vector3(0.6, 0, z0 + 49.6), new Vector3(5.4, 6.5, z0 + 54.4));
+  return zones;
 }
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -140,8 +154,14 @@ const PATH = [ // camera place, then the point it looks at
   [[-22, 6, 72], [0, 15, 0]], [[3, 4.5, 64], [0, 14, 0]], [[32, 16, 66], [0, 12, 0]], [[34, 36, 104], [0, 5, 6]], [[30, 46, 176], [0, 3, 70]], [[36, 34, 246], [-6, 2, 178]], [[12, 21, 226], [-6, 4, 166]], [[3, 13.5, 193], [0, 6.6, 148]],
 ];
 
-/** Draws into the canvas. progress is 0 at the mosque and 1 at the library. */
-export function startIslamabad(canvas, { calm }) {
+const VIEWS = { // where the camera looks from in the campus: turn, height angle, distance, and the point it looks at
+  all: [0.42, 0.5, 86, -6, 3, 36], b1: [1.2, 0.3, 40, -22, 6, 69], b2: [1.2, 0.3, 42, -22, 6, 47], b3: [1.05, 0.3, 42, -22, 6, 24], library: [0.06, 0.2, 45, 0, 6, 0], upload: [0.55, 0.28, 21, 3, 3, 52],
+};
+const SHEETS = 26;
+
+/** Draws into the canvas. Without `campus`, go(0) is the mosque and go(1) the library.
+ *  With `campus` = { labels, onPick }, the visitor turns the campus and picks a building. */
+export function startIslamabad(canvas, { calm, campus: ask }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   seed = 7;
   const hour = hourNow(), night = hour < 5.7 || hour >= 18.6, sky = skyAt(hour), scene = new Scene(), camera = new PerspectiveCamera(45, 1, 0.5, 900), Z = 148;
@@ -171,7 +191,7 @@ export function startIslamabad(canvas, { calm }) {
   };
   mosque(scene, night, box, lit);
   const tick = library(scene, night, box, glass, lit, Z);
-  campus(box, glass, lit, night, egg, green, Z);
+  const zones = campus(scene, box, glass, lit, night, egg, green, Z);
 
   // Between them: a green city with one long avenue
   box.add(27, 0.02, 92, 7, 0.08, 118, "#59616a").add(27, 0.07, 92, 0.3, 0.06, 118, "#e8d9a0");
@@ -211,19 +231,88 @@ export function startIslamabad(canvas, { calm }) {
     for (const m of M) m.instanceMatrix.needsUpdate = true;
   }
 
+  // The campus you can touch: sheets of paper over each block, a frame around the chosen one, and a camera that turns
+  const ids = Object.keys(zones), counts = Object.fromEntries(ids.map((k) => [k, 0])), view3 = [...VIEWS.all], want = [...VIEWS.all];
+  let sheets, frameBox, courier, trip = null, picked = null, hover = null, rest = 0;
+  if (ask) {
+    sheets = new Pile(cube, night ? new MeshBasicMaterial() : paint());
+    for (let i = 0; i < SHEETS * ids.length; i++) sheets.add(0, -9, 0, 0.01, 0.01, 0.01, i % 5 ? "#ffffff" : "#ffe08a");
+    sheets = sheets.build(scene, false);
+    frameBox = new LineSegments(new EdgesGeometry(cube), new LineBasicMaterial({ color: "#ffb627", fog: false })); frameBox.visible = false; scene.add(frameBox);
+    courier = new Mesh(cube, new MeshBasicMaterial({ color: "#fff4c2" })); courier.visible = false; scene.add(courier);
+  }
+  const mid = new Vector3(), dims = new Vector3(), spot = new Vector3(), far = new Vector3();
+  function papers(t) {
+    ids.forEach((id, n) => {
+      const zone = zones[id], on = id === (hover ?? picked), many = id === "upload" ? 3 : Math.min(SHEETS, counts[id]);
+      zone.getCenter(mid); zone.getSize(dims);
+      for (let i = 0; i < SHEETS; i++) {
+        const k = n * SHEETS + i, q = t * (on ? 1.1 : 0.3) + i * 2.4, wide = id === "upload" ? 1.6 : 2.2 + (i % 5) * (id === "library" ? 1.5 : 0.8);
+        if (i >= many) put(sheets, k, 0, -9, 0, 0.01, 0.01, 0.01);
+        else put(sheets, k, mid.x + Math.cos(q) * wide, zone.max.y + 2.2 + (i % 7) * 0.75 + Math.sin(t * 1.3 + i) * 0.35, mid.z + Math.sin(q) * wide, 0.9, 1.2, 0.05, -q, Math.sin(t + i) * 0.3);
+      }
+    });
+    sheets.instanceMatrix.needsUpdate = true;
+    const zone = zones[hover ?? picked];
+    frameBox.visible = Boolean(zone);
+    if (zone) { zone.getCenter(frameBox.position); zone.getSize(frameBox.scale).addScalar(0.5); }
+    if (trip) { // a new paper flies from the box to its block
+      const q = Math.min(1, (performance.now() - trip.start) / 1900);
+      zones.upload.getCenter(mid); zones[trip.to].getCenter(far); far.y = zones[trip.to].max.y + 2;
+      courier.visible = q < 1; courier.position.lerpVectors(mid, far, q * q * (3 - 2 * q)); courier.position.y += Math.sin(q * Math.PI) * 13; courier.scale.set(1.8, 2.4, 0.08); courier.rotation.set(q * 7, q * 9, 0);
+      if (q === 1) trip = null;
+    }
+  }
+  function orbit(dt, t) {
+    const ease = calm ? 1 : 1 - Math.exp(-dt * 4.5);
+    view3.forEach((v, i) => { view3[i] = v + (want[i] - v) * ease; });
+    rest += dt;
+    const [turn, up, dist, x, y, z] = view3, a = turn + (calm || picked ? 0 : Math.sin(t * 0.18) * 0.14 * Math.min(1, rest / 4)), d = dist * (camera.aspect < 1 ? 1.12 : 1);
+    look.set(x, y, Z + z); camera.position.set(x + Math.sin(a) * Math.cos(up) * d, y + Math.sin(up) * d, Z + z + Math.cos(a) * Math.cos(up) * d);
+  }
+  function labels() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    for (const id of ids) {
+      const el = ask.labels[id]; if (!el) continue;
+      zones[id].getCenter(spot); spot.y = zones[id].max.y + (id === "upload" ? 0.5 : 1.5); spot.project(camera);
+      const x = (spot.x * 0.5 + 0.5) * w, y = (0.5 - spot.y * 0.5) * h, out = spot.z > 1 || x < -30 || x > w + 30 || y < 0 || y > h - 62, half = el.offsetWidth / 2 + 6;
+      el.style.visibility = out ? "hidden" : "visible";
+      el.style.transform = `translate(${Math.min(Math.max(x, half), w - half).toFixed(1)}px, ${Math.max(y, 44).toFixed(1)}px) translate(-50%, -100%)`;
+    }
+  }
+  const ray = new Raycaster(), dot = new Vector2(), hit = new Vector3();
+  function under(e) {
+    const q = canvas.getBoundingClientRect(); dot.set(((e.clientX - q.left) / q.width) * 2 - 1, 1 - ((e.clientY - q.top) / q.height) * 2); ray.setFromCamera(dot, camera);
+    return ids.filter((id) => ray.ray.intersectBox(zones[id], hit)).sort((m, n) => zones[m].distanceToPoint(camera.position) - zones[n].distanceToPoint(camera.position))[0] ?? null;
+  }
+  let hold = null;
+  const down = (e) => { hold = { x: e.clientX, y: e.clientY, moved: false }; canvas.setPointerCapture?.(e.pointerId); };
+  const drag = (e) => {
+    if (!hold) { if (e.pointerType === "mouse") { hover = under(e); canvas.style.cursor = hover ? "pointer" : "grab"; if (calm) draw(0); } return; }
+    const dx = e.clientX - hold.x, dy = e.clientY - hold.y;
+    if (!hold.moved && Math.hypot(dx, dy) < 7) return;
+    hold = { x: e.clientX, y: e.clientY, moved: true }; rest = 0;
+    want[0] -= dx * 0.006; want[1] = Math.min(1.25, Math.max(0.1, want[1] + dy * 0.004)); canvas.style.cursor = "grabbing"; if (calm) draw(0);
+  };
+  const up = (e) => { const tap = hold && !hold.moved; hold = null; canvas.style.cursor = "grab"; if (tap) { const id = under(e); if (id) ask.onPick(id); } };
+  const cancel = () => { hold = null; }, leave = () => { hover = null; };
+  const hands = ask ? [["pointerdown", down], ["pointermove", drag], ["pointerup", up], ["pointercancel", cancel], ["pointerleave", leave]] : [];
+  hands.forEach(([k, f]) => canvas.addEventListener(k, f));
+
   const V = (n) => new CatmullRomCurve3(PATH.map((q) => new Vector3(...q[n])), false, "centripetal"), eye = V(0), aim = V(1), look = new Vector3();
   let goal = 0, now = 0, loop = 0, seen = false, last = 0, frames = 0, slow = 0, ratio = Math.min(devicePixelRatio, 1.75), mouse = 0, sway = 0;
-  function draw(t) {
+  function draw(t, dt = 0) {
     move(t); tick();
-    eye.getPoint(now, camera.position); aim.getPoint(now, look);
-    camera.position.x += sway * 2.2; camera.lookAt(look);
+    if (ask) { papers(t); orbit(dt, t); } else { eye.getPoint(now, camera.position); aim.getPoint(now, look); camera.position.x += sway * 2.2; }
+    camera.lookAt(look);
     renderer.render(scene, camera);
+    if (ask) labels();
   }
   function frame(ms) {
     loop = requestAnimationFrame(frame);
     const dt = Math.min(0.1, Math.max(0, (ms - last) / 1000)); // the first frame can carry a time before the start last = ms;
     now += (goal - now) * (1 - Math.exp(-dt * 6)); sway += (mouse - sway) * (1 - Math.exp(-dt * 3));
-    draw(ms / 1000);
+    draw(ms / 1000, dt);
     slow += dt; // a weak phone gets fewer pixels, not a slow page
     if (++frames === 40) { if (slow / frames > 0.03 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.72); size(); } frames = slow = 0; }
   }
@@ -240,8 +329,13 @@ export function startIslamabad(canvas, { calm }) {
   size();
   renderer.shadowMap.autoUpdate = false; // nothing large moves, so one shadow picture is enough
   return {
+    pick(id) { picked = id; hover = null; const v = VIEWS[id ?? "all"]; v.forEach((n, i) => { want[i] = n; }); want[0] += Math.round((view3[0] - v[0]) / (Math.PI * 2)) * Math.PI * 2; if (calm) draw(0); },
+    turn(by) { want[0] += by; rest = 0; if (calm) draw(0); },
+    count(next) { Object.assign(counts, next); if (calm) draw(0); },
+    send(to) { if (!calm && zones[to]) trip = { to, start: performance.now() }; },
     go(v) { if (!Number.isFinite(v)) return; goal = Math.min(1, Math.max(0, v)); if (calm) { now = goal; draw(0); } },
     stop() {
+      hands.forEach(([k, f]) => canvas.removeEventListener(k, f));
       seen = false; run(); watch.disconnect(); view.disconnect(); document.removeEventListener("visibilitychange", run); removeEventListener("pointermove", point);
       scene.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); if (o.isInstancedMesh) o.dispose(); });
       scene.background.dispose(); sun.shadow.dispose(); renderer.dispose();
