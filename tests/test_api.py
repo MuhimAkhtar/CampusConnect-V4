@@ -73,6 +73,13 @@ class Auth(Base):
             self.post(c, '/api/auth/verify', code='x')
         self.assertEqual(self.post(c, '/api/auth/verify', code=code).status_code, 400)
 
+    def test_icons_are_served(self):
+        page = self.client().get('/').get_data(as_text=True)
+        for path in ['/favicon.ico', '/static/logo.svg', '/static/icon-192.png', '/static/og-image.jpg']:
+            with self.client().get(path) as r:
+                self.assertEqual((r.status_code, r.mimetype.split('/')[0]), (200, 'image'), path)
+            self.assertIn(path, page)
+
     def test_email_rules(self):
         for email, status in [('a@evil.com', 400), ('a@comsats.edu.pk.evil.com', 400), ('a@notcomsats.edu.pk', 400), ('a b@gmail.com', 400), ('x@isbstudent.comsats.edu.pk', 200)]:
             self.assertEqual(self.post(self.client(), '/api/auth/register', name='Some One', email=email, password='longenough').status_code, status, email)

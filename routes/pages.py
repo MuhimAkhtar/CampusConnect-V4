@@ -3,7 +3,7 @@ import json
 from html import escape
 from pathlib import Path
 
-from flask import Blueprint, Response, redirect, request
+from flask import Blueprint, current_app, redirect, request, Response
 from pymongo.errors import PyMongoError
 
 from routes.papers import all_papers, courses, slug
@@ -166,9 +166,13 @@ def sitemap():
     return response
 
 
+@bp.get('/favicon.ico')
+def favicon():
+    return current_app.send_static_file('favicon.ico')
+
+
 @bp.get('/sw.js')
 def service_worker():
-    from flask import current_app
     response = current_app.send_static_file('app/sw.js')
     response.headers['Cache-Control'] = 'no-cache'
     return response

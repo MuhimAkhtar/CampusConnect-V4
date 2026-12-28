@@ -35,7 +35,7 @@ const POSTS = [["/past-papers/upload", "Share a past paper", Upload], ["/rides/p
 
 const Logo = () => (
   <Link to="/" className="flex min-h-11 items-center gap-2 font-show text-[.98rem] font-bold tracking-tight" aria-label="CampusConnect home">
-    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="var(--ink)" /><circle cx="22" cy="11" r="4" fill="var(--sun)" /><path d="M3 27 L12 13 L17 20 L21 15 L29 27 Z" fill="var(--bg)" /></svg>
+    <img src="/static/logo.svg?v=2" width="36" height="36" alt="" />
     <span className="hidden sm:inline">CampusConnect</span>
   </Link>
 );
