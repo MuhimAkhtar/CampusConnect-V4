@@ -19,7 +19,7 @@ The student hub for COMSATS University Islamabad. Live at [www.cuiconnect.app](h
 
 The home page has a 3D flight from Faisal Mosque to the COMSATS campus (`frontend/src/ui/islamabad.js`, Three.js). Scrolling moves the camera, the light follows the time of day, and the library clock is real. It loads only when the visitor gets close to it.
 
-The past papers page uses the same campus as a map you can touch: Academic Blocks 1, 2 and 3, the library and a paper box. Tap a building to see its papers, or drop a PDF on the campus to share it. Which course code belongs to which block is set in `frontend/src/lib/campus.js`.
+The past papers page uses the same campus as a map you can touch: Academic Blocks 1, 2 and 3, the library and a paper box. You walk a student called پڑھاکو بچہ (`frontend/src/ui/kid.js`) with the keyboard, a thumb stick or a tap on the ground, and entering a building opens its papers. You can also tap a building, or drop a PDF on the campus to share it. Which course code belongs to which block is set in `frontend/src/lib/campus.js`.
 
 ## AI
 

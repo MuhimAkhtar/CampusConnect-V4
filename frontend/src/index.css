@@ -58,3 +58,6 @@
 
 select.chip, select.input { appearance:none; -webkit-appearance:none; padding-right:2.4rem; background-repeat:no-repeat; background-position:right .9rem center; background-size:.8rem;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%237b8b97' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M1 1.500l5 5 5-5'/%3E%3C/svg%3E"); }
+
+/* Urdu needs its own letters and more room above and below */
+.urdu { font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Urdu Typesetting", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif; line-height: 2.1; }

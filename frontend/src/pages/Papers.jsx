@@ -29,7 +29,7 @@ export function Papers() {
   const narrowed = useMemo(() => papers.filter((p) => (!type || p.type === type) && (!year || String(p.year) === year)), [papers, type, year]);
   const found = useMemo(() => find(narrowed, q, paperParts), [narrowed, q]);
 
-  useEffect(() => { setMost(STEP); const t = setTimeout(() => setParams(Object.fromEntries(Object.entries({ q, type, year }).filter(([, v]) => v)), { replace: true, preventScrollReset: true }), 350); return () => clearTimeout(t); }, [q, type, year]);
+  useEffect(() => { setMost(STEP); const t = setTimeout(() => location.pathname === "/past-papers" && setParams(Object.fromEntries(Object.entries({ q, type, year }).filter(([, v]) => v)), { replace: true, preventScrollReset: true }), 350); return () => clearTimeout(t); }, [q, type, year]);
   useEffect(() => {
     setNear([]);
     if (!ai || fold(q).length < 3 || !courses.length) return;
