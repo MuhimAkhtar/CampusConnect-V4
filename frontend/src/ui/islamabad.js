@@ -1,0 +1,250 @@
+// A small 3D Islamabad: Faisal Mosque under the Margalla Hills, the city, and the COMSATS campus on Park Road.
+// Everything is built from code, so there are no model files to download. North is -z. One unit is about 2.5 metres.
+import {
+  AmbientLight, BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, Group, HemisphereLight, IcosahedronGeometry,
+  InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Scene, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, WebGLRenderer,
+} from "three";
+import { hourNow } from "../lib/format";
+import { skyAt } from "./Horizon";
+
+const BRICK = "#9c4f3c", BRICK2 = "#87402f", CREAM = "#dcb784", STONE = "#c9beb2", WHITE = "#f1efe8", PAVE = "#c08f80", LAWN = "#7ba23f", LEAF = ["#3f6d33", "#527f38", "#35602f", "#6d8f3a"];
+const at = new Object3D(), tint = new Color();
+let seed = 7;
+const rnd = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
+
+/** Collects many copies of one shape and draws them in a single call. */
+class Pile {
+  constructor(shape, material) { this.shape = shape; this.material = material; this.list = []; }
+  add(x, y, z, w, h, d, color = "#ffffff", turn = 0, tilt = 0) { this.list.push([x, y, z, w, h, d, color, turn, tilt]); return this; }
+  build(scene, shadow = true) {
+    const mesh = new InstancedMesh(this.shape, this.material, Math.max(1, this.list.length));
+    this.list.forEach(([x, y, z, w, h, d, color, turn, tilt], i) => {
+      at.position.set(x, y + h / 2, z); at.rotation.set(tilt, turn, 0, "YXZ"); at.scale.set(w, h, d); at.updateMatrix();
+      mesh.setMatrixAt(i, at.matrix); mesh.setColorAt(i, tint.set(color));
+    });
+    mesh.castShadow = mesh.receiveShadow = shadow;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    return mesh;
+  }
+}
+function faces(points, material) { // flat triangles from a list of corners
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(points.flat(2), 3));
+  g.computeVertexNormals();
+  const m = new Mesh(g, material);
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}
+function beam(a, b, thick, material) {
+  const A = new Vector3(...a), B = new Vector3(...b), m = new Mesh(new BoxGeometry(thick, thick, A.distanceTo(B)), material);
+  m.position.copy(A).lerp(B, 0.5); m.lookAt(B); m.castShadow = true;
+  return m;
+}
+
+function mosque(scene, night, box, glow) {
+  const shell = new MeshLambertMaterial({ color: WHITE, side: DoubleSide, emissive: night ? "#8d8a7c" : "#000000", emissiveIntensity: 0.55 });
+  const rib = new MeshLambertMaterial({ color: "#ffffff", emissive: night ? "#a8a390" : "#000000", emissiveIntensity: 0.6 });
+  const glass = new MeshBasicMaterial({ color: night ? "#ffcf7d" : "#46616d", side: DoubleSide }), gold = new MeshBasicMaterial({ color: "#f3b63a" });
+  const g = new Group(), a = 13, top = 17, b = 9.5, gable = 12.5, foot = 1.2, tri = [], pane = [];
+  // Four folded gables that lean on each other, like a tent in the desert
+  for (let k = 0; k < 4; k++) {
+    const c = Math.round(Math.cos((k * Math.PI) / 2)), s = Math.round(Math.sin((k * Math.PI) / 2)), t = (x, y, z) => [x * c + z * s, y, -x * s + z * c];
+    const L = t(-a, foot, a), R = t(a, foot, a), G = t(0, gable, b), T = [0, top, 0];
+    tri.push([T, L, G], [T, G, R]);
+    pane.push([t(-a * 0.86, foot, a * 0.86), t(a * 0.86, foot, a * 0.86), t(0, gable - 1.5, b - 0.7)]);
+    g.add(beam(L, G, 0.7, rib), beam(G, R, 0.7, rib), beam(G, T, 0.55, rib));
+    for (let i = -5; i <= 5; i++) { const x = i * 1.9, h = (1 - Math.abs(x) / 11.2) * (gable - 2.7), lean = h / (gable - 2.7); if (h > 0.4) g.add(beam(t(x, foot, 11.35), t(x, foot + h, 11.35 - lean * 2.45), 0.2, rib)); }
+    const [px, , pz] = t(-a - 3.2, 0, a + 3.2), tower = new Group(); // minarets, thin like pencils
+    const add = (r1, r2, h, y, m = rib) => { const q = new Mesh(new CylinderGeometry(r1, r2, h, 4), m); q.position.y = y + h / 2; q.rotation.y = Math.PI / 4; q.castShadow = true; tower.add(q); };
+    add(0.75, 1.05, 24, 0); add(1.15, 0.85, 0.7, 23.6); add(0.62, 0.72, 3, 24.3); add(0.02, 0.62, 7.5, 27.3); add(0.02, 0.1, 1.3, 34.6, gold);
+    tower.position.set(px, 0.6, pz); g.add(tower);
+  }
+  const moon = new Mesh(new TorusGeometry(0.75, 0.16, 6, 20, Math.PI * 1.55), gold);
+  moon.position.y = top + 2; moon.rotation.z = Math.PI * 0.72;
+  g.add(faces(tri, shell), faces(pane, glass), beam([0, top, 0], [0, top + 1.3, 0], 0.22, gold), moon);
+  scene.add(g);
+  box.add(0, 0, 0, 40, 0.7, 40, "#e2ddd2").add(0, 0, 31, 46, 0.45, 24, "#d9d3c6"); // platform and courtyard
+  for (let i = 0; i < 5; i++) box.add(0, 0, 43.4 + i * 0.7, 26, 0.4 - i * 0.08, 0.7, "#cfc8ba");
+  for (const s of [-1, 1]) { for (let i = 0; i < 9; i++) box.add(s * 21.5, 0.4, 21 + i * 2.6, 0.5, 2.6, 0.5, WHITE); box.add(s * 21.8, 3, 31.4, 2.4, 0.45, 23, WHITE); }
+  (night ? glow : box).add(0, 0.42, 30, 13, 0.1, 7, night ? "#2b5674" : "#69aecb");
+}
+
+function windows(glass, lit, night, x, y, z, w, h, d, turn, color = "#33505c") {
+  if (night && rnd() < 0.52) lit.add(x, y, z, w, h, d, rnd() < 0.8 ? "#ffd284" : "#cfe6ff", turn); else glass.add(x, y, z, w, h, d, night ? "#1b2c37" : color, turn);
+}
+
+function sign(text) {
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 96;
+  const g = c.getContext("2d"); g.fillStyle = "#b08a68"; g.fillRect(0, 0, 1024, 96); g.fillStyle = "#1d1712"; g.font = "600 62px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, 512, 52, 940);
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+function library(scene, night, box, glass, lit, z0) {
+  const R = 46;
+  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { // wings that bend away from the lawn
+    const q = s * (0.215 + i * 0.066), x = R * Math.sin(q), z = z0 - R * (1 - Math.cos(q)), out = (n, up) => [x + n * Math.sin(q), up, z + n * Math.cos(q)];
+    box.add(...out(-3.5, 0), 3.2, 7.6, 7, i % 2 ? BRICK : "#984b39", q).add(...out(-3.5, 7.6), 3.24, 0.3, 7.3, STONE, q);
+    for (let f = 0; f < 3; f++) { windows(glass, lit, night, ...out(0.02, 1 + f * 2.35), 1.5, 1.35, 0.16, q); box.add(...out(0.06, 2.42 + f * 2.35), 1.9, 0.2, 0.26, STONE, q); }
+  }
+  box.add(0, 0, z0 - 4, 19, 11.6, 8, BRICK2).add(0, 0.2, z0 + 0.1, 14.6, 10.6, 0.5, STONE); // front with a stone panel
+  for (const s of [-1, 1]) box.add(s * 8.6, 0, z0 + 0.5, 2.3, 12, 2.2, BRICK);
+  box.add(0, 11, z0 + 0.5, 19.5, 1.5, 2.4, BRICK).add(0, 10.7, z0 + 0.7, 15, 0.35, 2, CREAM);
+  for (let c = 0; c < 5; c++) for (let f = 0; f < 4; f++) if (!(c === 2 && (f === 3 || f < 2))) windows(glass, lit, night, -5.6 + c * 2.8, 0.7 + f * 2.45 + (f === 3 ? 0.7 : 0), z0 + 0.36, 1.75, f === 3 ? 1.35 : 1.6, 0.16, 0);
+  const name = new Mesh(new PlaneGeometry(9.6, 0.95), new MeshBasicMaterial({ map: sign("JUNAID ZAIDI LIBRARY"), color: night ? "#d8c6b0" : "#ffffff" }));
+  name.position.set(0, 7.62, z0 + 0.48); scene.add(name);
+  for (const s of [-1, 1]) box.add(s * 1.75, 0, z0 + 1.6, 0.95, 5.2, 2.6, BRICK); // doorway
+  box.add(0, 5.2, z0 + 1.6, 4.9, 0.8, 2.9, BRICK2);
+  (night ? lit : glass).add(0, 0.3, z0 + 0.6, 2.5, 4.9, 0.3, night ? "#ffdf9f" : "#22343d");
+  for (let i = 0; i < 3; i++) box.add(0, 0, z0 + 3.3 + i * 0.6, 8 + i, 0.36 - i * 0.12, 0.7, STONE);
+  // The clock shows the real time in Islamabad
+  const clock = new Group(), ink = new MeshBasicMaterial({ color: "#0d1b24" }), white = new MeshBasicMaterial({ color: "#ffffff" });
+  clock.add(new Mesh(new BoxGeometry(2, 2, 0.14), ink));
+  for (let i = 0; i < 12; i++) { const m = new Mesh(new BoxGeometry(0.07, i % 3 ? 0.17 : 0.3, 0.04), white), q = (i * Math.PI) / 6; m.position.set(Math.sin(q) * 0.8, Math.cos(q) * 0.8, 0.1); m.rotation.z = -q; clock.add(m); }
+  const hand = (w, l, z) => { const p = new Group(), m = new Mesh(new BoxGeometry(w, l, 0.04), white); m.position.set(0, l / 2 - 0.08, z); p.add(m); clock.add(p); return p; };
+  const hours = hand(0.13, 0.52, 0.13), minutes = hand(0.08, 0.76, 0.17);
+  clock.position.set(0, 9.5, z0 + 0.46); scene.add(clock);
+  return () => { const h = hourNow(); hours.rotation.z = -((h % 12) / 12) * Math.PI * 2; minutes.rotation.z = -(h % 1) * Math.PI * 2; };
+}
+
+function campus(box, glass, lit, night, egg, green, z0) {
+  box.add(0, 0.02, z0 + 38, 78, 0.1, 82, LAWN).add(-15, 0.05, z0 + 42, 4.5, 0.12, 74, PAVE).add(0, 0.05, z0 + 9, 64, 0.12, 4, PAVE).add(0, 0.05, z0 + 80, 90, 0.12, 9, PAVE);
+  box.add(-7, 0.06, z0 + 24, 2, 0.12, 34, "#cdbfae", 0.5).add(8, 0.06, z0 + 24, 2, 0.12, 34, "#cdbfae", -0.45);
+  // Academic blocks along the west side: cream and brick by turns
+  [["c", 13, 12], ["b", 11, 6], ["c", 12.5, 12], ["b", 10.5, 9], ["c", 12.5, 13], ["b", 11, 8]].reduce((z, [kind, h, len], n) => {
+    const m = z - len / 2, x = -29 + (kind === "c" ? 1.5 : 0), face = x + 7, floors = Math.round(h / 2.9);
+    box.add(x, 0, m, 14, h, len, kind === "c" ? CREAM : BRICK).add(x, 0, m, 14.2, 2.9, len + 0.1, BRICK2).add(x, h, m, 14.4, 0.4, len + 0.2, kind === "c" ? "#c9a172" : BRICK2);
+    for (let f = 0; f < floors; f++) {
+      const y = 0.9 + f * 2.85;
+      for (let k = 0; k < Math.floor(len / 2.3); k++) windows(glass, lit, night, face + 0.05, y, z - 1.5 - k * 2.3, 0.16, 1.5, 1.1, 0);
+      if (n === 0) for (let k = 0; k < 5; k++) windows(glass, lit, night, x - 5 + k * 2.5, y, z + 0.05, 1, 1.5, 0.16, 0);
+      if (kind === "c" && f) box.add(face + 0.8, y - 0.5, m, 1.7, 0.9, 3, "#e6c696");
+    }
+    for (let k = 0; k < Math.floor(len / 3); k++) box.add(x, h + 0.9, z - 2 - k * 3, 9, 0.14, 2.4, "#27394a", 0, 0.32); // solar panels
+    return z - len;
+  }, z0 + 76);
+  [[30, 44, 13, 9, 22], [31, 16, 12, 8, 15]].forEach(([x, z, w, h, d]) => {
+    box.add(x, 0, z0 + z, w, h, d, BRICK).add(x, h, z0 + z, w + 0.3, 0.35, d + 0.3, STONE);
+    for (let f = 0; f < 3; f++) for (let k = 0; k < Math.floor(d / 2.4); k++) windows(glass, lit, night, x - w / 2 - 0.05, 0.9 + f * 2.6, z0 + z - d / 2 + 1.5 + k * 2.4, 0.16, 1.4, 1.2, 0);
+  });
+  for (let i = 0; i < 26; i++) egg.add(-11.4, 0, z0 + 14 + i * 2.5, 1.5, 1.9, 1.5, LEAF[i % 3]);
+  for (let i = 0; i < 12; i++) egg.add(-10 + i * 2.1, 0, z0 + 73, 1.6, 2, 1.6, LEAF[(i + 1) % 3]);
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box.add(s * (6.6 + i * 3.4), 0.1, z0 + 6.2, 3, 0.7, 0.9, LEAF[1]); // hedges
+  for (const [x, z, t] of [[-3, 30, 0.2], [5, 42, -0.3], [12, 26, 1]]) box.add(x, 0.5, z0 + z, 2.6, 0.14, 0.7, "#d7bb3c", t).add(x, 0.8, z0 + z - 0.35, 2.6, 0.6, 0.1, "#d7bb3c", t);
+  for (const [x, z, s] of [[-6, 50, 1.25], [14, 56, 1.1], [19, 36, 1.3], [-17.6, 12, 0.8], [17, 12, 0.85], [20, 66, 1], [2, 62, 0.8], [-18.6, 34, 0.7], [22, 24, 1], [-18.6, 58, 0.75]]) green(x, z0 + z, s, rnd() < 0.5);
+}
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const PATH = [ // camera place, then the point it looks at
+  [[-22, 6, 72], [0, 15, 0]], [[3, 4.5, 64], [0, 14, 0]], [[32, 16, 66], [0, 12, 0]], [[34, 36, 104], [0, 5, 6]], [[30, 46, 176], [0, 3, 70]], [[36, 34, 246], [-6, 2, 178]], [[12, 21, 226], [-6, 4, 166]], [[3, 13.5, 193], [0, 6.6, 148]],
+];
+
+/** Draws into the canvas. progress is 0 at the mosque and 1 at the library. */
+export function startIslamabad(canvas, { calm }) {
+  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  seed = 7;
+  const hour = hourNow(), night = hour < 5.7 || hour >= 18.6, sky = skyAt(hour), scene = new Scene(), camera = new PerspectiveCamera(45, 1, 0.5, 900), Z = 148;
+  renderer.shadowMap.enabled = true;
+  const paper = document.createElement("canvas"); paper.width = 4; paper.height = 256;
+  const pen = paper.getContext("2d"), fade = pen.createLinearGradient(0, 0, 0, 256);
+  fade.addColorStop(0, sky.top); fade.addColorStop(0.62, sky.low); fade.addColorStop(1, sky.low); pen.fillStyle = fade; pen.fillRect(0, 0, 4, 256);
+  scene.background = new CanvasTexture(paper); scene.background.colorSpace = SRGBColorSpace;
+  scene.fog = new Fog(sky.low, 110, night ? 560 : 640);
+
+  const day = Math.max(0, Math.sin(((hour - 5.7) / 12.9) * Math.PI)), dusk = !night && day < 0.45;
+  scene.add(new HemisphereLight(night ? "#6f8fc4" : sky.top, night ? "#1c2a2c" : "#8a9a63", night ? 1.5 : 1.7), new AmbientLight("#ffffff", night ? 0.25 : 0.45));
+  const sun = new DirectionalLight(night ? "#a9c4ff" : dusk ? "#ffb070" : "#fff1d6", night ? 0.8 : lerp(1.6, 2.7, day));
+  sun.position.set(lerp(150, -150, night ? 0.3 : (hour - 5.7) / 12.9), lerp(50, 150, night ? 0.6 : day), 210); sun.target.position.set(0, 0, 100);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.12;
+  Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 120, bottom: -120, near: 10, far: 520 });
+  scene.add(sun, sun.target);
+  if (night) for (const [x, y, z, c, p] of [[0, 13, 34, "#fff0cf", 620], [-24, 9, 2, "#ffe9c0", 260], [24, 9, 2, "#ffe9c0", 260], [0, 12, Z + 20, "#ffd9a0", 420], [-10, 14, Z + 50, "#ffd9a0", 380]]) { const l = new PointLight(c, p, 60, 1.9); l.position.set(x, y, z); scene.add(l); }
+
+  const paint = () => new MeshLambertMaterial(), cube = new BoxGeometry(1, 1, 1), ball = new IcosahedronGeometry(0.5, 1);
+  const box = new Pile(cube, paint()), glass = new Pile(cube, paint()), lit = new Pile(cube, new MeshBasicMaterial()), crown = new Pile(ball, new MeshLambertMaterial({ flatShading: true })), egg = new Pile(new SphereGeometry(0.5, 10, 8), paint()), pine = new Pile(new ConeGeometry(0.5, 1, 7), new MeshLambertMaterial({ flatShading: true }));
+  const green = (x, z, s, isPine) => {
+    const c = LEAF[Math.floor(rnd(0, 4))];
+    box.add(x, 0, z, 0.35 * s, 3 * s, 0.35 * s, "#6a4b35");
+    if (isPine) for (let i = 0; i < 3; i++) pine.add(x, (1.8 + i * 1.7) * s, z, (4.4 - i * 1.1) * s, 3 * s, (4.4 - i * 1.1) * s, c);
+    else { crown.add(x, 2 * s, z, 4.2 * s, 3.8 * s, 4.2 * s, c, rnd(0, 3)); crown.add(x + 1.1 * s, 2.6 * s, z + 0.6 * s, 2.8 * s, 2.6 * s, 2.8 * s, LEAF[1], rnd(0, 3)); }
+  };
+  mosque(scene, night, box, lit);
+  const tick = library(scene, night, box, glass, lit, Z);
+  campus(box, glass, lit, night, egg, green, Z);
+
+  // Between them: a green city with one long avenue
+  box.add(27, 0.02, 92, 7, 0.08, 118, "#59616a").add(27, 0.07, 92, 0.3, 0.06, 118, "#e8d9a0");
+  for (let i = 0; i < 330; i++) {
+    const x = rnd(-135, 135), z = rnd(50, 134);
+    if (Math.abs(x - 27) < 8 || (Math.abs(x) < 34 && z < 84)) continue; // keep the view of the mosque open
+    if (rnd() < 0.42) { const h = rnd(1.8, Math.abs(x) > 50 ? 7.5 : 4), w = rnd(3, 6), d = rnd(3, 6); box.add(x, 0, z, w, h, d, ["#e5ded0", "#d8c9b3", "#c98f76", "#eceae4", "#bfc6c7"][Math.floor(rnd(0, 5))]); if (night) for (let k = 0; k < 2; k++) lit.add(x + rnd(-1, 1), rnd(0.6, h - 0.9), z + d / 2 + 0.05, 0.7, 0.6, 0.1, "#ffd284"); } else green(x, z, rnd(0.55, 1.05), rnd() < 0.3);
+  }
+  for (let i = 0; i < 90; i++) { const s = i % 2 ? 1 : -1; green(s * rnd(30, 100), rnd(-26, 40), rnd(0.7, 1.4), rnd() < 0.5); }
+  for (let i = 0; i < 70; i++) { const s = i % 2 ? 1 : -1; green(s * rnd(42, 120), rnd(136, 232), rnd(0.7, 1.3), rnd() < 0.4); }
+
+  const land = new Mesh(new PlaneGeometry(1400, 1400), new MeshLambertMaterial({ color: "#6f8f4c" })); land.rotation.x = -Math.PI / 2; land.position.y = -0.03; land.receiveShadow = true; scene.add(land);
+  const hills = new PlaneGeometry(760, 190, 110, 30), p = hills.attributes.position, shade = [], low = new Color("#5d8048"), high = new Color("#39604a"); hills.rotateX(-Math.PI / 2);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), back = (95 - p.getZ(i)) / 190, ridge = 0.5 + 0.28 * Math.sin(x / 47 + 1.4) + 0.17 * Math.sin(x / 19 + back * 7) + 0.12 * Math.sin(x / 8.3 + back * 15);
+    const y = Math.pow(Math.min(1, back * 1.7), 1.35) * (22 + 46 * ridge) * (back > 0.8 ? 1 - (back - 0.8) * 1.4 : 1); p.setY(i, y - 0.3); tint.copy(low).lerp(high, Math.min(1, y / 45)).toArray(shade, i * 3);
+  }
+  hills.setAttribute("color", new Float32BufferAttribute(shade, 3)); hills.computeVertexNormals();
+  const range = new Mesh(hills, new MeshLambertMaterial({ vertexColors: true, flatShading: true })); range.position.z = -122; scene.add(range);
+  if (night) { const s = []; for (let i = 0; i < 420; i++) { const q = rnd(-1.3, 1.3), up = rnd(0.16, 1.1); s.push(Math.sin(q) * 780 * Math.cos(up), Math.sin(up) * 780, -Math.cos(q) * 780 * Math.cos(up) + 60); } const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(s, 3)); scene.add(new Points(g, new PointsMaterial({ color: "#ffffff", size: 1.7, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 }))); }
+  box.build(scene); glass.build(scene, false); lit.build(scene, false); crown.build(scene); egg.build(scene); pine.build(scene);
+
+  // Things that move: cars on the avenue, students on the paths, birds over the mosque
+  const cars = new Pile(cube, night ? new MeshBasicMaterial() : paint()), folk = new Pile(new CylinderGeometry(0.5, 0.36, 1, 6), paint()), heads = new Pile(ball, paint()), birds = new Pile(new ConeGeometry(0.5, 1, 3), new MeshBasicMaterial({ color: night ? "#c9d6e6" : "#2b3a44" }));
+  for (let i = 0; i < 16; i++) cars.add(0, 0, 0, 1, 1, 1, night ? (i % 2 ? "#ffe6b0" : "#ff5b45") : ["#ffffff", "#c33a2c", "#2c5f8a", "#20272c", "#e8b23a"][i % 5]);
+  for (let i = 0; i < 26; i++) { folk.add(0, 0, 0, 1, 1, 1, ["#d13512", "#1f5e8c", "#f0ede4", "#2b2b33", "#0c6350", "#ffb627"][i % 6]); heads.add(0, 0, 0, 1, 1, 1, i % 3 ? "#4a3327" : "#e9e2d6"); }
+  for (let i = 0; i < 18; i++) birds.add(0, 0, 0, 1, 1, 1);
+  const M = [cars, folk, heads, birds].map((q) => q.build(scene, false));
+  const put = (mesh, i, x, y, z, w, h, d, turn = 0, roll = 0) => { at.position.set(x, y, z); at.rotation.set(0, turn, roll, "YXZ"); at.scale.set(w, h, d); at.updateMatrix(); mesh.setMatrixAt(i, at.matrix); };
+  function move(t) {
+    for (let i = 0; i < 16; i++) { const s = i % 2 ? 1 : -1; put(M[0], i, 27 + s * 1.8, 0.6, 34 + ((((i * 7.3 + s * t * (5 + (i % 3))) % 116) + 116) % 116), 1.2, night ? 0.35 : 0.9, night ? 0.5 : 2.5); }
+    for (let i = 0; i < 26; i++) {
+      const s = i % 2 ? 1 : -1, go = (((i * 11.7 + s * t * (0.9 + (i % 4) * 0.12)) % 66) + 66) % 66, across = i % 5 === 0, x = across ? go - 30 : -15 + ((i * 1.7) % 3.4) - 1.7, z = across ? Z + 8 + (i % 3) : Z + 12 + go, y = Math.abs(Math.sin(t * 5 + i)) * 0.06;
+      put(M[1], i, x, 0.75 + y, z, 0.62, 1.15, 0.45); put(M[2], i, x, 1.58 + y, z, 0.46, 0.5, 0.46);
+    }
+    for (let i = 0; i < 18; i++) { const q = t * 0.22 + i * 0.19 + (i % 3) * 0.05, r = 23 + (i % 4) * 2.4; put(M[3], i, Math.cos(q) * r, 21 + Math.sin(t * 0.7 + i) * 1.4 + (i % 5), Math.sin(q) * r, 0.9 + Math.abs(Math.sin(t * 7 + i)) * 0.9, 0.14, 0.45, -q, Math.sin(t * 7 + i) * 0.35); }
+    for (const m of M) m.instanceMatrix.needsUpdate = true;
+  }
+
+  const V = (n) => new CatmullRomCurve3(PATH.map((q) => new Vector3(...q[n])), false, "centripetal"), eye = V(0), aim = V(1), look = new Vector3();
+  let goal = 0, now = 0, loop = 0, seen = false, last = 0, frames = 0, slow = 0, ratio = Math.min(devicePixelRatio, 1.75), mouse = 0, sway = 0;
+  function draw(t) {
+    move(t); tick();
+    eye.getPoint(now, camera.position); aim.getPoint(now, look);
+    camera.position.x += sway * 2.2; camera.lookAt(look);
+    renderer.render(scene, camera);
+  }
+  function frame(ms) {
+    loop = requestAnimationFrame(frame);
+    const dt = Math.min(0.1, Math.max(0, (ms - last) / 1000)); // the first frame can carry a time before the start last = ms;
+    now += (goal - now) * (1 - Math.exp(-dt * 6)); sway += (mouse - sway) * (1 - Math.exp(-dt * 3));
+    draw(ms / 1000);
+    slow += dt; // a weak phone gets fewer pixels, not a slow page
+    if (++frames === 40) { if (slow / frames > 0.03 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.72); size(); } frames = slow = 0; }
+  }
+  function size() {
+    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.fov = camera.aspect < 1 ? lerp(74, 48, Math.max(0, (camera.aspect - 0.45) / 0.55)) : 44; camera.updateProjectionMatrix();
+    if (!loop) draw(0);
+  }
+  const run = () => { const on = seen && !document.hidden && !calm; if (on && !loop) { last = performance.now(); loop = requestAnimationFrame(frame); } else if (!on && loop) { cancelAnimationFrame(loop); loop = 0; } };
+  const point = (e) => { if (e.pointerType === "mouse") mouse = e.clientX / innerWidth - 0.5; };
+  const watch = new ResizeObserver(size), view = new IntersectionObserver(([e]) => { seen = e.isIntersecting; run(); });
+  watch.observe(canvas); view.observe(canvas); document.addEventListener("visibilitychange", run); addEventListener("pointermove", point, { passive: true });
+  size();
+  renderer.shadowMap.autoUpdate = false; // nothing large moves, so one shadow picture is enough
+  return {
+    go(v) { if (!Number.isFinite(v)) return; goal = Math.min(1, Math.max(0, v)); if (calm) { now = goal; draw(0); } },
+    stop() {
+      seen = false; run(); watch.disconnect(); view.disconnect(); document.removeEventListener("visibilitychange", run); removeEventListener("pointermove", point);
+      scene.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); if (o.isInstancedMesh) o.dispose(); });
+      scene.background.dispose(); sun.shadow.dispose(); renderer.dispose();
+    },
+  };
+}

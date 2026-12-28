@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useLoad } from "../lib/api";
 import { hourNow } from "../lib/format";
+import Flight from "../ui/Flight";
 import Horizon from "../ui/Horizon";
 import { PaperSearch } from "./PaperSearch";
 
@@ -33,6 +34,8 @@ export default function Landing() {
           </motion.div>
         </div>
       </section>
+
+      <Flight />
 
       <section className="mx-auto max-w-6xl px-5 py-20 md:py-28">
         <motion.h2 {...show} className="max-w-2xl text-3xl md:text-5xl">One account for the whole semester</motion.h2>

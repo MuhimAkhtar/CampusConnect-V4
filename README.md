@@ -17,6 +17,8 @@ The student hub for COMSATS University Islamabad. Live at [www.cuiconnect.app](h
 
 `Ctrl K` opens a search for everything.
 
+The home page has a 3D flight from Faisal Mosque to the COMSATS campus (`frontend/src/ui/islamabad.js`, Three.js). Scrolling moves the camera, the light follows the time of day, and the library clock is real. It loads only when the visitor gets close to it.
+
 ## AI
 
 Both neural networks run inside the student's browser (transformers.js, in a web worker). Nothing is sent to an AI company and there is no API bill. They are downloaded only when a student turns them on.
