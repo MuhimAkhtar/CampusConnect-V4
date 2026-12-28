@@ -2,7 +2,7 @@
 // Everything is built from code, so there are no model files to download. North is -z. One unit is about 2.5 metres.
 import {
   AmbientLight, Box3, BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, EdgesGeometry, Float32BufferAttribute, Fog, Group, HemisphereLight, IcosahedronGeometry,
-  InstancedMesh, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Plane, Raycaster, Scene, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector2, Vector3, WebGLRenderer,
+  InstancedMesh, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Plane, Raycaster, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { hourNow } from "../lib/format";
 import { skyAt } from "./Horizon";
@@ -82,23 +82,87 @@ function sign(text) {
   return t;
 }
 
-function library(scene, night, box, glass, lit, z0) {
-  const R = 46;
+/** Walls with real rows of bricks. The pattern keeps its size on every wall. */
+function brickwork(scene) {
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d"); g.fillStyle = "#c9a08d"; g.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 8; y++) for (let x = -1; x < 4; x++) { g.fillStyle = ["#a4523d", "#9a4a37", "#ad5b45", "#8f4433"][(x * 3 + y * 5 + 8) % 4]; g.fillRect(x * 32 + (y % 2) * 16 + 1, y * 16 + 1, 30, 14); }
+  const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.wrapS = map.wrapT = RepeatWrapping; map.anisotropy = 8;
+  const material = new MeshLambertMaterial({ map });
+  return (x, y, z, w, h, d, turn = 0) => {
+    const shape = new BoxGeometry(w, h, d), uv = shape.attributes.uv;
+    for (let i = 0; i < 24; i++) { const side = Math.floor(i / 4); uv.setXY(i, (uv.getX(i) * (side < 2 ? d : w)) / 1.7, (uv.getY(i) * (side === 2 || side === 3 ? d : h)) / 1.7); }
+    const m = new Mesh(shape, material); m.position.set(x, y + h / 2, z); m.rotation.y = turn; m.castShadow = m.receiveShadow = true; scene.add(m);
+  };
+}
+const BOOKS = ["#b3392c", "#1f5e7c", "#d79a2b", "#2f6b4a", "#e6d8b8", "#5b3a66", "#c8612f", "#27384f"];
+/** The way in: a tall brick portal, a glass front, two doors that open, and a hall full of books. */
+function gate(scene, night, box, lit, wall, z0) {
+  const FRAME = "#15191c", STEEL = "#b9c0c4", y0 = 0.36, H = 3.05, half = 1.4;
+  for (const s of [-1, 1]) wall(s * 1.98, 0, z0 + 1.55, 1.16, 6.1, 2.7);
+  wall(0, 5.5, z0 + 1.55, 2.8, 0.6, 2.7);
+  box.add(0, 6.1, z0 + 1.6, 5.7, 0.26, 3.2, "#6d6a66").add(0, 6.36, z0 + 1.6, 5.3, 0.1, 2.9, "#8a8680");
+  box.add(0, 5.42, z0 + 1.5, 2.8, 0.09, 2.5, "#e8dcc6"); // ceiling of the porch with two lamps
+  for (const s of [-1, 1]) lit.add(s * 0.7, 5.36, z0 + 1.8, 0.4, 0.07, 0.4, "#fff0c4");
+  // Glass front: dark bars, three panes wide
+  const pane = new MeshBasicMaterial({ color: night ? "#ffdf9f" : "#a9cbd6", transparent: true, opacity: night ? 0.16 : 0.3, depthWrite: false }), z = z0 + 0.55;
+  const top = new Mesh(new BoxGeometry(half * 2, 5.45 - y0 - H, 0.05), pane); top.position.set(0, (5.45 + y0 + H) / 2, z); scene.add(top);
+  for (const x of [-half + 0.05, -0.47, 0.47, half - 0.05]) box.add(x, y0 + H, z, 0.09, 5.45 - y0 - H, 0.14, FRAME);
+  for (const y of [y0 + H, y0 + H + 0.95, 5.33]) box.add(0, y, z, half * 2, y === y0 + H ? 0.17 : 0.09, 0.16, FRAME);
+  for (const s of [-1, 1]) box.add(s * (half - 0.04), y0, z, 0.1, H, 0.2, FRAME);
+  const dark = new MeshLambertMaterial({ color: FRAME }), steel = new MeshLambertMaterial({ color: STEEL, emissive: STEEL, emissiveIntensity: 0.25 }), w = half - 0.1;
+  const doors = [-1, 1].map((s) => {
+    const g = new Group(), bar = (x, y, bw, bh, m = dark, dz = 0, bd = 0.09) => { const q = new Mesh(new BoxGeometry(bw, bh, bd), m); q.position.set(-s * x, y, dz); g.add(q); };
+    bar(w / 2, H / 2, w, H, pane, 0, 0.04); bar(0.05, H / 2, 0.1, H); bar(w - 0.05, H / 2, 0.1, H); bar(w / 2, 0.14, w, 0.28); bar(w / 2, H - 0.07, w, 0.14); bar(w / 2, 1.12, w, 0.07);
+    bar(w - 0.2, 1.4, 0.07, 1.05, steel, 0.16, 0.07); for (const y of [0.95, 1.85]) bar(w - 0.2, y, 0.06, 0.06, steel, 0.08, 0.16);
+    g.position.set(s * w, y0, z); scene.add(g); return [g, -s];
+  });
+  // The hall behind the doors
+  const hall = (x, y, zz, a, b, c, color) => lit.add(x, y, z0 + zz, a, b, c, color);
+  hall(0, 0.3, -3.9, 8, 0.06, 7.8, "#a87848"); hall(0, 5.4, -4.2, 8, 0.06, 6.8, "#d9c39c"); hall(0, 0.3, -7.55, 8, 5.2, 0.1, "#8a5f3b"); for (const s of [-1, 1]) hall(s * 3.97, 0.3, -4.2, 0.1, 5.2, 6.8, "#94683f");
+  hall(0, 0.37, -2.6, 1.7, 0.02, 5.4, "#8d2f28"); // carpet
+  const book = (n) => BOOKS[(n * 5 + (n >> 2)) % BOOKS.length], tall = (n) => 0.52 + ((n * 7) % 5) * 0.055;
+  for (let row = 0; row < 5; row++) {
+    const y = 0.75 + row * 0.92; hall(0, y - 0.09, -7.3, 7.6, 0.08, 0.5, "#5a3a22");
+    for (let i = 0; i < 26; i++) if ((i + row * 3) % 13) hall(-3.62 + i * 0.29, y, -7.28, 0.23, tall(i + row * 11), 0.34, book(i + row * 7));
+    for (const s of [-1, 1]) { hall(s * 3.75, y - 0.09, -4.4, 0.45, 0.08, 5.6, "#5a3a22"); for (let i = 0; i < 18; i++) if ((i + row) % 9) hall(s * 3.74, y, -7 + i * 0.3, 0.32, tall(i + row * 5), 0.24, book(i * 3 + row)); }
+  }
+  for (const zz of [-2.4, -5]) hall(0, 5, zz, 2.6, 0.08, 0.35, "#fff6dc");
+  // Steps, handrails, lamps, flower pots and a notice by the door
+  for (let i = 0; i < 3; i++) box.add(0, 0, z0 + 3.2 + i * 0.62, 9.4 + i * 0.7, 0.36 - i * 0.12, 0.64, i % 2 ? "#b9aea2" : STONE);
+  box.add(0, 0, z0 + 1.9, 9.4, 0.355, 2.5, "#b8a99b").add(0, 0, z0 + 0.35, 2.8, 0.35, 0.9, "#8f857a").add(0, 0.36, z0 + 2.3, 2, 0.03, 1.2, "#4a3a34");
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) box.add(s * 2.95, 0.1, z0 + 2.9 + i * 0.95, 0.08, 1.35 - i * 0.12, 0.08, STEEL);
+    box.add(s * 2.95, 1.32, z0 + 3.85, 0.1, 0.09, 2.15, STEEL, 0, 0.125).add(s * 2.95, 0.85, z0 + 3.85, 0.06, 0.06, 2.1, STEEL, 0, 0.125);
+    lit.add(s * 1.98, 3.6, z0 + 2.98, 0.3, 0.6, 0.18, night ? "#ffe3a3" : "#fff7e2"); box.add(s * 1.98, 4.2, z0 + 2.98, 0.4, 0.08, 0.28, FRAME).add(s * 1.98, 3.53, z0 + 2.98, 0.4, 0.08, 0.28, FRAME);
+    box.add(s * 3.7, 0.355, z0 + 2.2, 0.8, 0.7, 0.8, "#7d4635");
+  }
+  box.add(1.98, 1.75, z0 + 2.93, 0.62, 0.85, 0.06, "#2d5f86").add(1.98, 2.3, z0 + 2.97, 0.42, 0.09, 0.03, "#ffffff").add(1.98, 2.05, z0 + 2.97, 0.42, 0.05, 0.03, "#ffffff").add(1.98, 1.92, z0 + 2.97, 0.42, 0.05, 0.03, "#ffffff");
+  let now = 0;
+  return (open, dt) => { now += ((open ? 1 : 0) - now) * (1 - Math.exp(-dt * 6)); for (const [g, s] of doors) g.rotation.y = s * now * 1.45; };
+}
+function library(scene, night, box, glass, lit, egg, z0) {
+  const R = 46, wall = brickwork(scene);
   for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { // wings that bend away from the lawn
     const q = s * (0.215 + i * 0.066), x = R * Math.sin(q), z = z0 - R * (1 - Math.cos(q)), out = (n, up) => [x + n * Math.sin(q), up, z + n * Math.cos(q)];
-    box.add(...out(-3.5, 0), 3.2, 7.6, 7, i % 2 ? BRICK : "#984b39", q).add(...out(-3.5, 7.6), 3.24, 0.3, 7.3, STONE, q);
+    wall(...out(-3.5, 0), 3.2, 7.6, 7, q); box.add(...out(-3.5, 7.6), 3.24, 0.3, 7.3, STONE, q);
     for (let f = 0; f < 3; f++) { windows(glass, lit, night, ...out(0.02, 1 + f * 2.35), 1.5, 1.35, 0.16, q); box.add(...out(0.06, 2.42 + f * 2.35), 1.9, 0.2, 0.26, STONE, q); }
   }
-  box.add(0, 0, z0 - 4, 19, 11.6, 8, BRICK2).add(0, 0.2, z0 + 0.1, 14.6, 10.6, 0.5, STONE); // front with a stone panel
-  for (const s of [-1, 1]) box.add(s * 8.6, 0, z0 + 0.5, 2.3, 12, 2.2, BRICK);
-  box.add(0, 11, z0 + 0.5, 19.5, 1.5, 2.4, BRICK).add(0, 10.7, z0 + 0.7, 15, 0.35, 2, CREAM);
+  // The front has a real opening, with a hall behind it
+  for (const s of [-1, 1]) { box.add(s * 6.75, 0, z0 - 4, 5.5, 11.6, 8, BRICK2).add(s * 2.7, 0, z0 - 0.4, 2.6, 5.5, 0.8, STONE).add(s * 4.35, 0.2, z0 + 0.1, 5.9, 10.6, 0.5, STONE); wall(s * 8.6, 0, z0 + 0.5, 2.3, 12, 2.2); egg.add(s * 3.7, 0.95, z0 + 2.2, 1.05, 1.2, 1.05, LEAF[1]); }
+  box.add(0, 5.5, z0 - 4, 8, 6.1, 8, BRICK2).add(0, 0, z0 - 7.8, 8, 5.5, 0.4, BRICK2).add(0, 5.5, z0 + 0.1, 2.8, 5.3, 0.5, STONE);
+  for (const x of [-7.2, -4.2, -1.4, 1.4, 4.2, 7.2]) box.add(x, x * x > 4 ? 0.2 : 6.4, z0 + 0.36, 0.05, x * x > 4 ? 10.5 : 4.3, 0.03, "#a89d91"); // joints of the stone panel
+  wall(0, 11, z0 + 0.5, 19.5, 1.5, 2.4);
+  box.add(0, 10.7, z0 + 0.7, 15, 0.35, 2, CREAM);
   for (let c = 0; c < 5; c++) for (let f = 0; f < 4; f++) if (!(c === 2 && (f === 3 || f < 2))) windows(glass, lit, night, -5.6 + c * 2.8, 0.7 + f * 2.45 + (f === 3 ? 0.7 : 0), z0 + 0.36, 1.75, f === 3 ? 1.35 : 1.6, 0.16, 0);
+  for (let c = 0; c < 5; c++) for (let f = 0; f < 4; f++) if (!(c === 2 && (f === 3 || f < 2))) { // window bars
+    const x = -5.6 + c * 2.8, y = 0.7 + f * 2.45 + (f === 3 ? 0.7 : 0), h = f === 3 ? 1.35 : 1.6;
+    for (const k of [-0.29, 0.29]) box.add(x + k, y, z0 + 0.46, 0.05, h, 0.04, "#1a2126");
+    box.add(x, y + h * 0.62, z0 + 0.46, 1.75, 0.05, 0.04, "#1a2126");
+  }
   const name = new Mesh(new PlaneGeometry(9.6, 0.95), new MeshBasicMaterial({ map: sign("JUNAID ZAIDI LIBRARY"), color: night ? "#d8c6b0" : "#ffffff" }));
   name.position.set(0, 7.62, z0 + 0.48); scene.add(name);
-  for (const s of [-1, 1]) box.add(s * 1.75, 0, z0 + 1.6, 0.95, 5.2, 2.6, BRICK); // doorway
-  box.add(0, 5.2, z0 + 1.6, 4.9, 0.8, 2.9, BRICK2);
-  (night ? lit : glass).add(0, 0.3, z0 + 0.6, 2.5, 4.9, 0.3, night ? "#ffdf9f" : "#22343d");
-  for (let i = 0; i < 3; i++) box.add(0, 0, z0 + 3.3 + i * 0.6, 8 + i, 0.36 - i * 0.12, 0.7, STONE);
+  const doors = gate(scene, night, box, lit, wall, z0);
   // The clock shows the real time in Islamabad
   const clock = new Group(), ink = new MeshBasicMaterial({ color: "#0d1b24" }), white = new MeshBasicMaterial({ color: "#ffffff" });
   clock.add(new Mesh(new BoxGeometry(2, 2, 0.14), ink));
@@ -106,7 +170,7 @@ function library(scene, night, box, glass, lit, z0) {
   const hand = (w, l, z) => { const p = new Group(), m = new Mesh(new BoxGeometry(w, l, 0.04), white); m.position.set(0, l / 2 - 0.08, z); p.add(m); clock.add(p); return p; };
   const hours = hand(0.13, 0.52, 0.13), minutes = hand(0.08, 0.76, 0.17);
   clock.position.set(0, 9.5, z0 + 0.46); scene.add(clock);
-  return () => { const h = hourNow(); hours.rotation.z = -((h % 12) / 12) * Math.PI * 2; minutes.rotation.z = -(h % 1) * Math.PI * 2; };
+  return (open, dt) => { doors(open, dt); const h = hourNow(); hours.rotation.z = -((h % 12) / 12) * Math.PI * 2; minutes.rotation.z = -(h % 1) * Math.PI * 2; };
 }
 
 // The three academic blocks: a cream part and a brick part each. The numbers are height and length.
@@ -153,7 +217,7 @@ function campus(scene, box, glass, lit, night, egg, green, z0) {
   box.add(3, 0, z0 + 52, 4.4, 0.25, 4.4, PAVE).add(3, 0.25, z0 + 52, 2.6, 3.2, 2.2, "#d13512").add(3, 3.45, z0 + 52, 3, 0.35, 2.6, "#10202e").add(3, 2.5, z0 + 53.12, 1.9, 0.22, 0.1, "#10202e");
   zones.library = new Box3(new Vector3(-25, 0, z0 - 13), new Vector3(25, 12.6, z0 + 3.5));
   zones.upload = new Box3(new Vector3(0.6, 0, z0 + 49.6), new Vector3(5.4, 6.5, z0 + 54.4));
-  doors.library = { x: 0, z: 7.4, inX: 0, inZ: 2.6 };
+  doors.library = { x: 0, z: 7.4, inX: 0, inZ: -1.5 };
   doors.upload = { x: 3, z: 56.4 };
   return { zones, doors, trees };
 }
@@ -203,7 +267,7 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
     else { crown.add(x, 2 * s, z, 4.2 * s, 3.8 * s, 4.2 * s, c, rnd(0, 3)); crown.add(x + 1.1 * s, 2.6 * s, z + 0.6 * s, 2.8 * s, 2.6 * s, 2.8 * s, LEAF[1], rnd(0, 3)); }
   };
   mosque(scene, night, box, lit);
-  const tick = library(scene, night, box, glass, lit, Z);
+  const tick = library(scene, night, box, glass, lit, egg, Z);
   const { zones, doors, trees } = campus(scene, box, glass, lit, night, egg, green, Z);
 
   // Between them: a green city with one long avenue
@@ -422,16 +486,15 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
   let goal = 0, now = 0, loop = 0, seen = false, last = 0, frames = 0, slow = 0, ratio = Math.min(devicePixelRatio, 1.75), mouse = 0, sway = 0;
   let came = 0, going = 0; // the front view: how far the camera has arrived, and how far it is through the door
   function facade(dt, t) {
-    came = calm ? 1 : came + (1 - came) * (1 - Math.exp(-dt * 1.5)); if (going) going = Math.min(1, going + dt / 0.95);
-    const w = canvas.clientWidth, h = canvas.clientHeight, { right, bottom } = cover(), top = 70, q = going * going * (3 - 2 * going);
+    came = calm ? 1 : came + (1 - came) * (1 - Math.exp(-dt * 1.5)); if (going) going = Math.min(1, going + dt / 1.35);
+    const w = canvas.clientWidth, h = canvas.clientHeight, { right, bottom } = cover(), top = 70, q = going * going * (3 - 2 * going), e = Math.min(1, going * 1.9), line = e * e * (3 - 2 * e); // first in line with the door, then through it
     const tall = 2 * Math.tan((camera.fov * Math.PI) / 360), d = Math.max((25 / (tall * camera.aspect)) * (w / Math.max(80, w - right)), (16.5 / tall) * (h / Math.max(80, h - bottom - top)));
     const a = 0.16 * Math.sin(t * 0.16) + sway * 0.25 + (1 - came) * 0.7, far = Math.min(74, d) * (1 + (1 - came) * 0.45);
-    look.set(0, lerp(6.4, 2.9, q), Z); camera.position.set(lerp(Math.sin(a) * far, 0, q), lerp(6.2 + (1 - came) * 9, 2.9, q), Z + lerp(Math.cos(a) * far, 1.9, q));
-    if (going === 1) look.z = Z - 9;
-    camera.setViewOffset(w, h, (right / 2) * (1 - q), ((bottom - top) / 2) * (1 - q), w, h);
+    look.set(0, lerp(6.4, 2.5, q), Z - 7 * q); camera.position.set(lerp(Math.sin(a) * far, 0, line), lerp(6.2 + (1 - came) * 9, 2.4, q), Z + lerp(Math.cos(a) * far, -2.6, q));
+    camera.setViewOffset(w, h, (right / 2) * (1 - line), ((bottom - top) / 2) * (1 - line), w, h);
   }
   function draw(t, dt = 0) {
-    move(t); tick();
+    move(t); tick(going > 0 || kid?.inside === "library" || (kid && Math.hypot(kid.x, kid.z - 7.4) < 4.5), dt);
     if (ask) { step(dt); papers(t); orbit(dt, t); } else if (cover) facade(dt, t); else { eye.getPoint(now, camera.position); aim.getPoint(now, look); camera.position.x += sway * 2.2; }
     camera.lookAt(look);
     renderer.render(scene, camera);

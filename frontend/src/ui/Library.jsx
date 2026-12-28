@@ -11,7 +11,7 @@ export default function Library({ ref, card }) {
     enter: () => new Promise((done) => {
       if (!scene.current || calm) return done();
       scene.current.enter();
-      setTimeout(done, 1000); // a timer, so a hidden tab cannot hold up the login
+      setTimeout(done, 1350); // a timer, so a hidden tab cannot hold up the login
     }),
   }), [calm]);
   useEffect(() => {
