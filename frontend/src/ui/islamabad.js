@@ -1,16 +1,17 @@
 // A small 3D Islamabad: Faisal Mosque under the Margalla Hills, the city, and the COMSATS campus on Park Road.
 // Everything is built from code, so there are no model files to download. North is -z. One unit is about 2.5 metres.
 import {
-  AmbientLight, BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, WebGLRenderer,
+  AmbientLight, Box3, BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, EdgesGeometry, Float32BufferAttribute, Fog, Group, HemisphereLight, IcosahedronGeometry,
+  InstancedMesh, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Plane, Raycaster, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { hourNow } from "../lib/format";
 import { skyAt } from "./Horizon";
+import { makeKid } from "./kid";
 
 const BRICK = "#9c4f3c", BRICK2 = "#87402f", CREAM = "#dcb784", STONE = "#c9beb2", WHITE = "#f1efe8", PAVE = "#c08f80", LAWN = "#7ba23f", LEAF = ["#3f6d33", "#527f38", "#35602f", "#6d8f3a"];
 const at = new Object3D(), tint = new Color();
 let seed = 7;
-export const reseed = () => { seed = 7; };
-export const rnd = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
+const rnd = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
 
 /** Collects many copies of one shape and draws them in a single call. */
 export class Pile {
@@ -70,27 +71,24 @@ export function mosque(scene, night, box, glow) {
   (night ? glow : box).add(0, 0.42, 30, 13, 0.1, 7, night ? "#2b5674" : "#69aecb");
 }
 
-export function windows(glass, lit, night, x, y, z, w, h, d, turn, color = "#33505c") {
+function windows(glass, lit, night, x, y, z, w, h, d, turn, color = "#33505c") {
   if (night && rnd() < 0.52) lit.add(x, y, z, w, h, d, rnd() < 0.8 ? "#ffd284" : "#cfe6ff", turn); else glass.add(x, y, z, w, h, d, night ? "#1b2c37" : color, turn);
 }
 
-export function sign(text, back = "#b08a68", ink = "#1d1712") {
+function sign(text, back = "#b08a68", ink = "#1d1712") {
   const c = document.createElement("canvas"); c.width = 1024; c.height = 96;
   const g = c.getContext("2d"); g.fillStyle = back; g.fillRect(0, 0, 1024, 96); g.fillStyle = ink; g.font = "600 62px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, 512, 52, 940);
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
 
-export function brickMap() {
+/** Walls with real rows of bricks. The pattern keeps its size on every wall. */
+function brickwork(scene) {
   const c = document.createElement("canvas"); c.width = c.height = 128;
   const g = c.getContext("2d"); g.fillStyle = "#c9a08d"; g.fillRect(0, 0, 128, 128);
   for (let y = 0; y < 8; y++) for (let x = -1; x < 4; x++) { g.fillStyle = ["#a4523d", "#9a4a37", "#ad5b45", "#8f4433"][(x * 3 + y * 5 + 8) % 4]; g.fillRect(x * 32 + (y % 2) * 16 + 1, y * 16 + 1, 30, 14); }
   const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.wrapS = map.wrapT = RepeatWrapping; map.anisotropy = 8;
-  return map;
-}
-/** Walls with real rows of bricks. The pattern keeps its size on every wall. */
-function brickwork(scene) {
-  const material = new MeshLambertMaterial({ map: brickMap() });
+  const material = new MeshLambertMaterial({ map });
   return (x, y, z, w, h, d, turn = 0, drop = 0) => { // drop: how much lower the top is at the +x end
     const shape = new BoxGeometry(w, h, d), uv = shape.attributes.uv;
     for (let i = 0; i < 24; i++) { const side = Math.floor(i / 4); uv.setXY(i, (uv.getX(i) * (side < 2 ? d : w)) / 1.7, (uv.getY(i) * (side === 2 || side === 3 ? d : h)) / 1.7); }
@@ -177,14 +175,14 @@ export function library(scene, night, box, glass, lit, egg, z0) {
 }
 
 /** One big chocolate chip cookie. */
-export function cookie(size) {
+function cookie(size) {
   const g = new Group(), dough = new MeshLambertMaterial({ color: "#d99a4e", emissive: "#8a5420", emissiveIntensity: 0.35 }), chip = new MeshLambertMaterial({ color: "#4a2614" }), ball = new SphereGeometry(1, 10, 8);
   const base = new Mesh(new SphereGeometry(1, 22, 14), dough); base.scale.set(size, size, size * 0.24); g.add(base);
   [[0, 0.1], [0.5, 0.42], [-0.5, 0.45], [0.62, -0.25], [-0.62, -0.18], [0.12, -0.62], [-0.2, 0.75], [0.25, 0.8], [-0.28, -0.35]].forEach(([x, y]) => { for (const s of [-1, 1]) { const m = new Mesh(ball, chip); m.position.set(x * size, y * size, s * size * 0.24 * Math.sqrt(1 - x * x - y * y)); m.scale.set(size * 0.12, size * 0.12, size * 0.06); g.add(m); } });
   return g;
 }
 /** The Student Service Center, front to the west: two tall brick fins, glass between them, a long wing with a balcony roof, and the cafe under the canopy. */
-export function ssc(scene, box, glass, lit, night, egg, pine, z0) {
+function ssc(scene, box, glass, lit, night, egg, pine, z0) {
   const wall = brickwork(scene), SAND = "#f2d8ab", DARK = "#26231f", WOOD = "#8a5a36", pane = night ? "#ffd98f" : "#3a5866", win = night ? lit : glass;
   box.add(19, 0.05, z0 + 44, 9.6, 0.13, 27, PAVE);
   for (const z of [38, 44.2]) wall(25.2, 0, z0 + z, 7.4, 11.8, 0.9, 0, 2.8);
@@ -226,13 +224,15 @@ export function ssc(scene, box, glass, lit, night, egg, pine, z0) {
 // The three academic blocks: a cream part and a brick part each. The numbers are height and length.
 const BLOCKS = [[[13, 12], [11, 6]], [[12.5, 12], [10.5, 9]], [[12.5, 13], [11, 8]]], GAP = 2.4;
 function campus(scene, box, glass, lit, night, egg, green, pine, z0) {
-  const doors = {};
+  const zones = {}, doors = {}, trees = [];
   box.add(0, 0.02, z0 + 38, 78, 0.1, 82, LAWN).add(-15, 0.05, z0 + 42, 4.5, 0.12, 74, PAVE).add(0, 0.05, z0 + 9, 64, 0.12, 4, PAVE).add(0, 0.05, z0 + 80, 90, 0.12, 9, PAVE);
   box.add(-7, 0.06, z0 + 24, 2, 0.12, 34, "#cdbfae", 0.5).add(8, 0.06, z0 + 24, 2, 0.12, 34, "#cdbfae", -0.45);
   // Academic blocks along the west side: cream and brick by turns
   BLOCKS.flatMap((parts, b) => parts.map(([h, len], i) => [i ? "b" : "c", h, len, b])).reduce((z, [kind, h, len, b], n) => {
     if (kind === "c") {
-            const board = new Mesh(new PlaneGeometry(9.4, 0.9), new MeshBasicMaterial({ map: sign(`ACADEMIC BLOCK ${b + 1}`), color: night ? "#e8d6bf" : "#ffffff" }));
+      const all = len + BLOCKS[b][1][1];
+      zones[`b${b + 1}`] = new Box3(new Vector3(-36.6, 0, z - all), new Vector3(-19.4, h + 1.2, z));
+      const board = new Mesh(new PlaneGeometry(9.4, 0.9), new MeshBasicMaterial({ map: sign(`ACADEMIC BLOCK ${b + 1}`), color: night ? "#e8d6bf" : "#ffffff" }));
       board.position.set(-20.2, h + 0.95, z - len / 2); board.rotation.y = Math.PI / 2; scene.add(board);
       const dz = z - len / 2; // the way in, with a light in the hall
       doors[`b${b + 1}`] = { x: -16.9, z: dz - z0, inX: -20.4, inZ: dz - z0 };
@@ -260,39 +260,17 @@ function campus(scene, box, glass, lit, night, egg, green, pine, z0) {
   for (let i = 0; i < 12; i++) egg.add(-10 + i * 2.1, 0, z0 + 73, 1.6, 2, 1.6, LEAF[(i + 1) % 3]);
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box.add(s * (6.6 + i * 3.4), 0.1, z0 + 6.2, 3, 0.7, 0.9, LEAF[1]); // hedges
   for (const [x, z, t] of [[-3, 30, 0.2], [5, 42, -0.3], [12, 26, 1]]) box.add(x, 0.5, z0 + z, 2.6, 0.14, 0.7, "#d7bb3c", t).add(x, 0.8, z0 + z - 0.35, 2.6, 0.6, 0.1, "#d7bb3c", t);
-  for (const [x, z, s] of [[-6, 50, 1.25], [14, 56, 1.1], [16.5, 28, 1.1], [-17.6, 12, 0.8], [17, 12, 0.85], [20, 66, 1], [2, 62, 0.8], [-18.6, 34, 0.7], [22, 24, 1], [-18.6, 58, 0.75]]) { green(x, z0 + z, s, rnd() < 0.5); }
+  for (const [x, z, s] of [[-6, 50, 1.25], [14, 56, 1.1], [16.5, 28, 1.1], [-17.6, 12, 0.8], [17, 12, 0.85], [20, 66, 1], [2, 62, 0.8], [-18.6, 34, 0.7], [22, 24, 1], [-18.6, 58, 0.75]]) { green(x, z0 + z, s, rnd() < 0.5); trees.push([x, z, 0.5 + 0.5 * s]); }
   // The paper box on the lawn
   box.add(3, 0, z0 + 52, 4.4, 0.25, 4.4, PAVE).add(3, 0.25, z0 + 52, 2.6, 3.2, 2.2, "#d13512").add(3, 3.45, z0 + 52, 3, 0.35, 2.6, "#10202e").add(3, 2.5, z0 + 53.12, 1.9, 0.22, 0.1, "#10202e");
-  const { big } = ssc(scene, box, glass, lit, night, egg, pine, z0);
-  return { big };
-}
-
-/** The sky, the light and the haze of this hour in Islamabad. */
-export function daylight(scene, from, dark, bright) {
-  const hour = hourNow(), night = hour < 5.7 || hour >= 18.6, sky = skyAt(hour);
-  const paper = document.createElement("canvas"); paper.width = 4; paper.height = 256;
-  const pen = paper.getContext("2d"), fade = pen.createLinearGradient(0, 0, 0, 256);
-  fade.addColorStop(0, sky.top); fade.addColorStop(0.62, sky.low); fade.addColorStop(1, sky.low); pen.fillStyle = fade; pen.fillRect(0, 0, 4, 256);
-  scene.background = new CanvasTexture(paper); scene.background.colorSpace = SRGBColorSpace;
-  scene.fog = new Fog(sky.low, from, night ? dark : bright);
-  const day = Math.max(0, Math.sin(((hour - 5.7) / 12.9) * Math.PI)), dusk = !night && day < 0.45;
-  scene.add(new HemisphereLight(night ? "#6f8fc4" : sky.top, night ? "#1c2a2c" : "#8a9a63", night ? 1.5 : 1.7), new AmbientLight("#ffffff", night ? 0.25 : 0.45));
-  const sun = new DirectionalLight(night ? "#a9c4ff" : dusk ? "#ffb070" : "#fff1d6", night ? 0.8 : lerp(1.6, 2.7, day));
-  sun.userData.from = new Vector3(lerp(150, -150, night ? 0.3 : (hour - 5.7) / 12.9), lerp(50, 150, night ? 0.6 : day), 110);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.12; scene.add(sun, sun.target);
-  return { night, sun };
-}
-/** The Margalla Hills, and the stars over them at night. */
-export function margalla(scene, night) {
-  const hills = new PlaneGeometry(760, 190, 110, 30), p = hills.attributes.position, shade = [], low = new Color("#5d8048"), high = new Color("#39604a"); hills.rotateX(-Math.PI / 2);
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), back = (95 - p.getZ(i)) / 190, ridge = 0.5 + 0.28 * Math.sin(x / 47 + 1.4) + 0.17 * Math.sin(x / 19 + back * 7) + 0.12 * Math.sin(x / 8.3 + back * 15);
-    const y = Math.pow(Math.min(1, back * 1.7), 1.35) * (22 + 46 * ridge) * (back > 0.8 ? 1 - (back - 0.8) * 1.4 : 1); p.setY(i, y - 0.3); tint.copy(low).lerp(high, Math.min(1, y / 45)).toArray(shade, i * 3);
-  }
-  hills.setAttribute("color", new Float32BufferAttribute(shade, 3)); hills.computeVertexNormals();
-  const range = new Mesh(hills, new MeshLambertMaterial({ vertexColors: true, flatShading: true })); scene.add(range);
-  if (night) { const s = []; for (let i = 0; i < 420; i++) { const q = rnd(-1.3, 1.3), up = rnd(0.16, 1.1); s.push(Math.sin(q) * 780 * Math.cos(up), Math.sin(up) * 780, -Math.cos(q) * 780 * Math.cos(up) + 60); } const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(s, 3)); scene.add(new Points(g, new PointsMaterial({ color: "#ffffff", size: 1.7, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 }))); }
-  return range;
+  const { tables, big } = ssc(scene, box, glass, lit, night, egg, pine, z0); tables.forEach(([x, z]) => trees.push([x, z, 1])); trees.push([19.9, 37.9, 1.1]);
+  zones.cafe = new Box3(new Vector3(21.4, 0, z0 + 31), new Vector3(36.6, 11.9, z0 + 57.4));
+  doors.cafe = { x: 19.2, z: 42.4 };
+  zones.library = new Box3(new Vector3(-25, 0, z0 - 13), new Vector3(25, 12.6, z0 + 3.5));
+  zones.upload = new Box3(new Vector3(0.6, 0, z0 + 49.6), new Vector3(5.4, 6.5, z0 + 54.4));
+  doors.library = { x: 0, z: 7.4, inX: 0, inZ: -1.5 };
+  doors.upload = { x: 3, z: 56.4 };
+  return { zones, doors, trees, big };
 }
 
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -300,17 +278,36 @@ const PATH = [ // camera place, then the point it looks at
   [[-22, 6, 72], [0, 15, 0]], [[3, 4.5, 64], [0, 14, 0]], [[32, 16, 66], [0, 12, 0]], [[34, 36, 104], [0, 5, 6]], [[30, 46, 176], [0, 3, 70]], [[36, 34, 246], [-6, 2, 178]], [[12, 21, 226], [-6, 4, 166]], [[3, 13.5, 193], [0, 6.6, 148]],
 ];
 
-/** Draws into the canvas. go(0) is the mosque and go(1) the library.
+const VIEWS = { // where the camera looks from in the campus: turn, height angle, distance, and the point it looks at
+  all: [0.12, 0.55, 88, -2, 2, 38], cafe: [-1.3, 0.12, 18.5, 21, 4.1, 41.2], b1: [1.2, 0.3, 40, -22, 6, 69], b2: [1.2, 0.3, 42, -22, 6, 47], b3: [1.05, 0.3, 42, -22, 6, 24], library: [0.06, 0.2, 45, 0, 6, 0], upload: [0.55, 0.28, 21, 3, 3, 52],
+};
+const SHEETS = 26;
+// What the walking student cannot pass: x from, x to, z from, z to
+const WALLS = [[-60, -19.6, 3, 90], [-26, 26, -14, 3.6], [23.6, 36.6, 31, 57.4], [25, 37, 8.5, 23.5], [21.4, 24, 37.4, 44.8], [1.6, 4.4, 50.8, 53.2]];
+const OUTSIDE = ["upload", "cafe"]; // places without a door: he stays in view
+const turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+
+/** Draws into the canvas. Without `campus`, go(0) is the mosque and go(1) the library.
+ *  With `campus` = { labels, onPick, onEnter, onLeave, onWalk, onMove, onJump, inset }, the visitor walks a student around and picks a building.
  *  With `front`, a function that tells how much of the view a form covers, it shows the front of the library. */
-export function startIslamabad(canvas, { calm, front: cover }) {
+export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   seed = 7;
-  const scene = new Scene(), camera = new PerspectiveCamera(45, 1, 0.5, 900), Z = 148;
+  const hour = hourNow(), night = hour < 5.7 || hour >= 18.6, sky = skyAt(hour), scene = new Scene(), camera = new PerspectiveCamera(45, 1, 0.5, 900), Z = 148;
   renderer.shadowMap.enabled = true;
-  const { night, sun } = daylight(scene, 110, 560, 640);
+  const paper = document.createElement("canvas"); paper.width = 4; paper.height = 256;
+  const pen = paper.getContext("2d"), fade = pen.createLinearGradient(0, 0, 0, 256);
+  fade.addColorStop(0, sky.top); fade.addColorStop(0.62, sky.low); fade.addColorStop(1, sky.low); pen.fillStyle = fade; pen.fillRect(0, 0, 4, 256);
+  scene.background = new CanvasTexture(paper); scene.background.colorSpace = SRGBColorSpace;
+  scene.fog = new Fog(sky.low, 110, night ? 560 : 640);
 
-  sun.position.copy(sun.userData.from).add(new Vector3(0, 0, 100)); sun.target.position.set(0, 0, 100);
+  const day = Math.max(0, Math.sin(((hour - 5.7) / 12.9) * Math.PI)), dusk = !night && day < 0.45;
+  scene.add(new HemisphereLight(night ? "#6f8fc4" : sky.top, night ? "#1c2a2c" : "#8a9a63", night ? 1.5 : 1.7), new AmbientLight("#ffffff", night ? 0.25 : 0.45));
+  const sun = new DirectionalLight(night ? "#a9c4ff" : dusk ? "#ffb070" : "#fff1d6", night ? 0.8 : lerp(1.6, 2.7, day));
+  sun.position.set(lerp(150, -150, night ? 0.3 : (hour - 5.7) / 12.9), lerp(50, 150, night ? 0.6 : day), 210); sun.target.position.set(0, 0, 100);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.12;
   Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 120, bottom: -120, near: 10, far: 520 });
+  scene.add(sun, sun.target);
   if (night) for (const [x, y, z, c, p] of [[0, 13, 34, "#fff0cf", 620], [-24, 9, 2, "#ffe9c0", 260], [24, 9, 2, "#ffe9c0", 260], [0, 12, Z + 20, "#ffd9a0", 420], [-10, 14, Z + 50, "#ffd9a0", 380]]) { const l = new PointLight(c, p, 60, 1.9); l.position.set(x, y, z); scene.add(l); }
 
   const paint = () => new MeshLambertMaterial(), cube = new BoxGeometry(1, 1, 1), ball = new IcosahedronGeometry(0.5, 1);
@@ -323,7 +320,7 @@ export function startIslamabad(canvas, { calm, front: cover }) {
   };
   mosque(scene, night, box, lit);
   const tick = library(scene, night, box, glass, lit, egg, Z);
-  const { big } = campus(scene, box, glass, lit, night, egg, green, pine, Z);
+  const { zones, doors, trees, big } = campus(scene, box, glass, lit, night, egg, green, pine, Z);
 
   // Between them: a green city with one long avenue
   box.add(27, 0.02, 92, 7, 0.08, 118, "#59616a").add(27, 0.07, 92, 0.3, 0.06, 118, "#e8d9a0");
@@ -336,7 +333,14 @@ export function startIslamabad(canvas, { calm, front: cover }) {
   for (let i = 0; i < 70; i++) { const s = i % 2 ? 1 : -1; green(s * rnd(42, 120), rnd(136, 232), rnd(0.7, 1.3), rnd() < 0.4); }
 
   const land = new Mesh(new PlaneGeometry(1400, 1400), new MeshLambertMaterial({ color: "#6f8f4c" })); land.rotation.x = -Math.PI / 2; land.position.y = -0.03; land.receiveShadow = true; scene.add(land);
-  margalla(scene, night).position.z = -122;
+  const hills = new PlaneGeometry(760, 190, 110, 30), p = hills.attributes.position, shade = [], low = new Color("#5d8048"), high = new Color("#39604a"); hills.rotateX(-Math.PI / 2);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), back = (95 - p.getZ(i)) / 190, ridge = 0.5 + 0.28 * Math.sin(x / 47 + 1.4) + 0.17 * Math.sin(x / 19 + back * 7) + 0.12 * Math.sin(x / 8.3 + back * 15);
+    const y = Math.pow(Math.min(1, back * 1.7), 1.35) * (22 + 46 * ridge) * (back > 0.8 ? 1 - (back - 0.8) * 1.4 : 1); p.setY(i, y - 0.3); tint.copy(low).lerp(high, Math.min(1, y / 45)).toArray(shade, i * 3);
+  }
+  hills.setAttribute("color", new Float32BufferAttribute(shade, 3)); hills.computeVertexNormals();
+  const range = new Mesh(hills, new MeshLambertMaterial({ vertexColors: true, flatShading: true })); range.position.z = -122; scene.add(range);
+  if (night) { const s = []; for (let i = 0; i < 420; i++) { const q = rnd(-1.3, 1.3), up = rnd(0.16, 1.1); s.push(Math.sin(q) * 780 * Math.cos(up), Math.sin(up) * 780, -Math.cos(q) * 780 * Math.cos(up) + 60); } const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(s, 3)); scene.add(new Points(g, new PointsMaterial({ color: "#ffffff", size: 1.7, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 }))); }
   box.build(scene); glass.build(scene, false); lit.build(scene, false); crown.build(scene); egg.build(scene); pine.build(scene);
 
   // Things that move: cars on the avenue, students on the paths, birds over the mosque
@@ -356,6 +360,190 @@ export function startIslamabad(canvas, { calm, front: cover }) {
     for (const m of M) m.instanceMatrix.needsUpdate = true;
   }
 
+  // The campus you can touch: sheets of paper over each block, a frame around the chosen one, and a camera that turns
+  const ids = Object.keys(zones), counts = Object.fromEntries(ids.map((k) => [k, 0])), view3 = [...VIEWS.all], want = [...VIEWS.all];
+  let sheets, frameBox, courier, snack, meal = null, trip = null, picked = null, hover = null, rest = 0;
+  if (ask) {
+    sheets = new Pile(cube, night ? new MeshBasicMaterial() : paint());
+    for (let i = 0; i < SHEETS * ids.length; i++) sheets.add(0, -9, 0, 0.01, 0.01, 0.01, i % 5 ? "#ffffff" : "#ffe08a");
+    sheets = sheets.build(scene, false);
+    frameBox = new LineSegments(new EdgesGeometry(cube), new LineBasicMaterial({ color: "#ffb627", fog: false })); frameBox.visible = false; scene.add(frameBox);
+    courier = new Mesh(cube, new MeshBasicMaterial({ color: "#fff4c2" })); courier.visible = false; scene.add(courier);
+    snack = cookie(0.42); snack.visible = false; scene.add(snack);
+  }
+  // The student. Places are inside the campus, so without Z.
+  const kid = ask && { ...makeKid(scene, night), x: -5, z: 38, face: -2.28, speed: 0, up: 0, vy: 0, size: 1, inside: null, near: null, goal: null, stuck: 0, hops: 0 };
+  const keys = new Set(), stick = { x: 0, y: 0, off: false }, slide = { x: 0, y: 0 };
+  let map = false, playing = false, mats, mark;
+  if (ask) {
+    mats = Object.entries(doors).map(([id, q]) => { const m = new Mesh(new TorusGeometry(1.5, 0.11, 8, 36), new MeshBasicMaterial({ color: id === "upload" ? "#ff5a2b" : "#ffb627" })); m.rotation.x = Math.PI / 2; m.position.set(q.x, 0.24, Z + q.z); scene.add(m); return m; });
+    mark = new Mesh(new TorusGeometry(0.6, 0.1, 8, 24), new MeshBasicMaterial({ color: "#ffffff" })); mark.rotation.x = Math.PI / 2; mark.visible = false; scene.add(mark);
+  }
+  const pushes = () => { let x = stick.off ? 0 : stick.x, y = stick.off ? 0 : stick.y; if (keys.has("left")) x--; if (keys.has("right")) x++; if (keys.has("up")) y++; if (keys.has("down")) y--; const n = Math.hypot(x, y); return n > 1 ? [x / n, y / n] : [x, y]; };
+  const busy = () => { const [x, y] = pushes(); return Boolean(x || y || kid?.goal || kid?.up || kid?.hops || (kid?.inside && kid.size > 0.02)); };
+  function enter(id) {
+    kid.near = id; kid.goal = null; keys.clear(); stick.off = true;
+    if (!OUTSIDE.includes(id)) kid.inside = id;
+    if (picked !== id) ask.onEnter(id);
+  }
+  function comeOut() {
+    if (!kid.inside) return;
+    const q = doors[kid.inside], side = kid.inside === "library"; kid.near = kid.inside; kid.inside = null;
+    kid.x = q.x; kid.z = q.z; kid.size = 0.2; kid.face = side ? 0 : Math.PI / 2;
+    want[0] = side ? 0.25 : 1.2; // the camera waits in front of the door
+  }
+  function runTo(id) { // the student goes to the building that was picked with a button or the search
+    comeOut(); const q = doors[id], far = Math.hypot(q.x - kid.x, q.z - kid.z);
+    if (calm || far < 0.6) { kid.x = q.x; kid.z = q.z; kid.size = 1; enter(id); if (kid.inside) kid.size = 0; return; }
+    kid.goal = { x: q.x, z: q.z, door: id, pace: Math.max(15, far / 1.7) }; kid.stuck = 0;
+  }
+  function step(dt) {
+    let vx = 0, vz = 0; const [px, py] = pushes();
+    if ((px || py) && picked) ask.onLeave(); // walking away closes the shelf
+    if ((px || py) && map) { map = false; ask.onWalk(); aimCamera(); }
+    if (kid.inside) { // through the door
+      const q = doors[kid.inside]; kid.size = Math.max(0, kid.size - dt * 2.4);
+      kid.x += (q.inX - kid.x) * (1 - Math.exp(-dt * 6)); kid.z += (q.inZ - kid.z) * (1 - Math.exp(-dt * 6)); kid.face = kid.inside === "library" ? Math.PI : -Math.PI / 2; kid.speed = 6;
+    } else {
+      kid.size = Math.min(1, kid.size + dt * 3);
+      if (px || py) {
+        kid.goal = null; const a = view3[0], pace = keys.has("fast") ? 17 : 11;
+        vx = (-Math.sin(a) * py + Math.cos(a) * px) * pace; vz = (-Math.cos(a) * py - Math.sin(a) * px) * pace;
+        for (const id in doors) { // a gentle pull, so nobody has to hit the door exactly
+          const q = doors[id], dx = q.x - kid.x, dz = q.z - kid.z, d = Math.hypot(dx, dz), v = Math.hypot(vx, vz);
+          if (kid.near !== id && d > 0.1 && d < 6 && v && (dx * vx + dz * vz) / (d * v) > 0.55) { vx += ((dx / d) * v - vx) * 0.6; vz += ((dz / d) * v - vz) * 0.6; }
+        }
+        if (!hold) want[0] -= px * dt * 0.95;
+      } else if (kid.goal) {
+        const dx = kid.goal.x - kid.x, dz = kid.goal.z - kid.z, d = Math.hypot(dx, dz), pace = kid.goal.pace ?? 11;
+        if (d < 0.35) kid.goal = null; else { const v = Math.min(pace, d / Math.max(dt, 0.016)); vx = (dx / d) * v; vz = (dz / d) * v; if (!picked && !map && !hold) want[0] += turnTo(want[0], Math.atan2(-dx, -dz)) * (1 - Math.exp(-dt * 0.7)); }
+      }
+      const ox = kid.x, oz = kid.z, R = 0.75; kid.x += vx * dt; kid.z += vz * dt;
+      for (const [a, b, c, d] of WALLS) if (kid.x > a - R && kid.x < b + R && kid.z > c - R && kid.z < d + R) {
+        const out = [kid.x - a + R, b + R - kid.x, kid.z - c + R, d + R - kid.z], least = out.indexOf(Math.min(...out));
+        if (least === 0) kid.x = a - R; else if (least === 1) kid.x = b + R; else if (least === 2) kid.z = c - R; else kid.z = d + R;
+      }
+      for (const [x, z, r] of trees) { const dx = kid.x - x, dz = kid.z - z, d = Math.hypot(dx, dz) || 0.01; if (d < r + 0.4) { kid.x = x + (dx / d) * (r + 0.4); kid.z = z + (dz / d) * (r + 0.4); } }
+      kid.x = Math.min(38, Math.max(-38, kid.x)); kid.z = Math.min(86, Math.max(4.6, kid.z));
+      const real = dt ? Math.hypot(kid.x - ox, kid.z - oz) / dt : 0, wish = Math.hypot(vx, vz);
+      kid.speed += (real - kid.speed) * (1 - Math.exp(-dt * 12));
+      if (wish > 0.3) kid.face += turnTo(kid.face, Math.atan2(vx, vz)) * (1 - Math.exp(-dt * 13));
+      if (kid.goal && dt) { kid.stuck = real < wish * 0.3 ? kid.stuck + dt : 0; if (kid.stuck > 0.45) { if (kid.goal.door) { kid.x = kid.goal.x; kid.z = kid.goal.z; } kid.goal = null; } }
+      let close = null; for (const id in doors) if (Math.hypot(doors[id].x - kid.x, doors[id].z - kid.z) < (kid.near === id ? 2.9 : 1.9)) close = id;
+      if (picked === "cafe" && kid.near === "cafe" && kid.speed < 0.5) kid.face += turnTo(kid.face, -0.75) * (1 - Math.exp(-dt * 6)); // he turns to you
+      if (!close) kid.near = null; else if (kid.near !== close && (!picked || picked === close)) enter(close);
+    }
+    if (kid.hops && !kid.up) { kid.hops--; kid.vy = 8.5; }
+    if (kid.vy || kid.up) { kid.up = Math.max(0, kid.up + kid.vy * dt); kid.vy = kid.up ? kid.vy - 25 * dt : 0; }
+    kid.pose(kid.x, Z + kid.z, kid.face, kid.speed, kid.up, kid.size, dt);
+    mark.visible = Boolean(kid.goal && !kid.goal.door); if (mark.visible) mark.position.set(kid.goal.x, 0.26, Z + kid.goal.z);
+    if (!picked && !map) { want[3] = kid.x; want[4] = 2.8 + kid.up * 0.3; want[5] = kid.z; }
+  }
+  function aimCamera() { // the chosen building, the whole campus, or over the shoulder of the student
+    const v = picked ? VIEWS[picked] : map ? VIEWS.all : null;
+    if (!v) { want[1] = 0.27; want[2] = 17.5; return; }
+    v.forEach((n, i) => { want[i] = n; }); want[0] = view3[0] + turnTo(view3[0], v[0]);
+  }
+  function eat(now) { // cookies fly from the counter into his mouth, one after the other
+    if (!meal) return;
+    const q = Math.min(1, (now - meal.start) / 750), s = q * q * (3 - 2 * q);
+    if (q < 0) return;
+    snack.visible = true; snack.position.set(lerp(22.4, kid.x + Math.sin(kid.face) * 0.6, s), lerp(2, 2.1 + kid.up, s) + Math.sin(q * Math.PI) * 1.5, Z + lerp(40.3, kid.z + Math.cos(kid.face) * 0.6, s)); snack.rotation.set(q * 5, q * 7, 0); snack.scale.setScalar(q > 0.85 ? Math.max(0.05, (1 - q) / 0.15) : 1);
+    kid.chew(q > 0.5 ? 1 : 0);
+    if (q === 1) { ask.onBite(); snack.visible = false; meal = --meal.left ? { left: meal.left, start: now + 260 } : null; kid.chew(0); if (!meal) kid.hops = 1; }
+  }
+  const mid = new Vector3(), dims = new Vector3(), spot = new Vector3(), far = new Vector3();
+  function papers(t) {
+    ids.forEach((id, n) => {
+      const zone = zones[id], on = id === (hover ?? picked), many = id === "upload" ? 3 : Math.min(SHEETS, counts[id]);
+      zone.getCenter(mid); zone.getSize(dims);
+      for (let i = 0; i < SHEETS; i++) {
+        const k = n * SHEETS + i, q = t * (on ? 1.1 : 0.3) + i * 2.4, wide = id === "upload" ? 1.6 : 2.2 + (i % 5) * (id === "library" ? 1.5 : 0.8);
+        if (i >= many) put(sheets, k, 0, -9, 0, 0.01, 0.01, 0.01);
+        else put(sheets, k, mid.x + Math.cos(q) * wide, zone.max.y + 2.2 + (i % 7) * 0.75 + Math.sin(t * 1.3 + i) * 0.35, mid.z + Math.sin(q) * wide, 0.9, 1.2, 0.05, -q, Math.sin(t + i) * 0.3);
+      }
+    });
+    sheets.instanceMatrix.needsUpdate = true;
+    const zone = zones[hover ?? picked];
+    frameBox.visible = Boolean(zone);
+    if (zone) { zone.getCenter(frameBox.position); zone.getSize(frameBox.scale).addScalar(0.5); }
+    mats.forEach((m, i) => m.scale.setScalar(1 + Math.sin(t * 3 + i) * 0.07));
+    if (trip) { // a new paper flies from the box to its block
+      const q = Math.min(1, (performance.now() - trip.start) / 1900);
+      zones.upload.getCenter(mid); zones[trip.to].getCenter(far); far.y = zones[trip.to].max.y + 2;
+      courier.visible = q < 1; courier.position.lerpVectors(mid, far, q * q * (3 - 2 * q)); courier.position.y += Math.sin(q * Math.PI) * 13; courier.scale.set(1.8, 2.4, 0.08); courier.rotation.set(q * 7, q * 9, 0);
+      if (q === 1) trip = null;
+    }
+  }
+  function orbit(dt, t) {
+    const ease = calm ? 1 : 1 - Math.exp(-dt * 4.5);
+    view3.forEach((v, i) => { view3[i] = v + (want[i] - v) * ease; });
+    rest += dt;
+    const [turn, up, dist, x, y, z] = view3, a = turn + (calm || !map || picked ? 0 : Math.sin(t * 0.18) * 0.14 * Math.min(1, rest / 4)); let d = dist * (camera.aspect < 1 ? (picked ? 1.12 : map ? 1.45 : 0.8) : 1);
+    look.set(x, y, Z + z);
+    if (!map && !picked) { // keep walls out of the way of the camera
+      far.set(Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up)); ray.ray.set(look, far);
+      for (const q of solid) if (!q.containsPoint(look) && ray.ray.intersectBox(q, hit)) d = Math.min(d, Math.max(5, hit.distanceTo(look) - 0.8));
+    }
+    const gap = ask.inset(), w = canvas.clientWidth, h = canvas.clientHeight; // the open shelf covers a part, so move the picture beside it
+    slide.x += (gap.right / 2 - slide.x) * ease; slide.y += (gap.bottom / 2 - slide.y) * ease;
+    if (Math.abs(slide.x) + Math.abs(slide.y) > 0.5) camera.setViewOffset(w, h, slide.x, slide.y, w, h); else if (camera.view?.enabled) camera.clearViewOffset();
+    camera.position.set(x + Math.sin(a) * Math.cos(up) * d, y + Math.sin(up) * d, Z + z + Math.cos(a) * Math.cos(up) * d);
+  }
+  function labels() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    for (const id of ids) {
+      const el = ask.labels[id]; if (!el) continue;
+      zones[id].getCenter(spot); spot.y = zones[id].max.y + (id === "upload" ? 0.5 : id === "cafe" ? 3.4 : 1.5);
+      if (!map && !picked && id === "cafe") spot.set(20.5, 5, Z + 41); else if (!map && !picked && id[0] === "b") spot.set(-19, 6.4, Z + doors[id].z); // over the door while walking
+      spot.project(camera);
+      const x = (spot.x * 0.5 + 0.5) * w, y = (0.5 - spot.y * 0.5) * h, out = spot.z > 1 || x < -30 || x > w + 30 || y < (map || picked ? 0 : -500) || y > h - 62, half = el.offsetWidth / 2 + 6;
+      el.style.visibility = out ? "hidden" : "visible";
+      el.style.transform = `translate(${Math.min(Math.max(x, half), w - half).toFixed(1)}px, ${Math.max(y, 44).toFixed(1)}px) translate(-50%, -100%)`;
+    }
+    const tag = ask.labels.me; if (!tag) return;
+    spot.set(kid.x, 3.35 + kid.up, Z + kid.z).project(camera);
+    tag.style.visibility = kid.size < 0.5 || spot.z > 1 ? "hidden" : "visible";
+    tag.style.transform = `translate(${((spot.x * 0.5 + 0.5) * w).toFixed(1)}px, ${((0.5 - spot.y * 0.5) * h).toFixed(1)}px) translate(-50%, -100%)`;
+  }
+  const ray = new Raycaster(), dot = new Vector2(), hit = new Vector3(), floor = new Plane(new Vector3(0, 1, 0), 0), solid = WALLS.slice(0, 4).map(([a, b, c, d], i) => new Box3(new Vector3(a, 0, Z + c), new Vector3(b, i < 2 ? 12.5 : 9, Z + d)));
+  function under(e) {
+    const q = canvas.getBoundingClientRect(); dot.set(((e.clientX - q.left) / q.width) * 2 - 1, 1 - ((e.clientY - q.top) / q.height) * 2); ray.setFromCamera(dot, camera);
+    return ids.filter((id) => ray.ray.intersectBox(zones[id], hit)).sort((m, n) => zones[m].distanceToPoint(camera.position) - zones[n].distanceToPoint(camera.position))[0] ?? null;
+  }
+  let hold = null;
+  const down = (e) => { playing = true; hold = { x: e.clientX, y: e.clientY, moved: false }; canvas.setPointerCapture?.(e.pointerId); };
+  const drag = (e) => {
+    if (!hold) { if (e.pointerType === "mouse") { hover = under(e); canvas.style.cursor = hover ? "pointer" : "grab"; if (calm) draw(0); } return; }
+    const dx = e.clientX - hold.x, dy = e.clientY - hold.y;
+    if (!hold.moved && Math.hypot(dx, dy) < 7) return;
+    hold = { x: e.clientX, y: e.clientY, moved: true }; rest = 0;
+    want[0] -= dx * 0.006; want[1] = Math.min(1.25, Math.max(0.1, want[1] + dy * 0.004)); canvas.style.cursor = "grabbing"; if (calm) draw(0);
+  };
+  const up = (e) => { const tap = hold && !hold.moved; hold = null; canvas.style.cursor = "grab"; if (!tap) return;
+    const id = under(e); if (id) return ask.onPick(id);
+    if (picked || !ray.ray.intersectPlane(floor, hit)) return; // a tap on the ground: walk there
+    const x = hit.x, z = hit.z - Z; if (x < -38 || x > 38 || z < 4 || z > 88) return;
+    if (map) { map = false; ask.onWalk(); aimCamera(); }
+    kid.goal = { x, z }; kid.stuck = 0; run();
+  };
+  const KEY = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", ShiftLeft: "fast", ShiftRight: "fast" };
+  const press = (e) => {
+    const el = document.activeElement, letter = e.code.startsWith("Key");
+    if (e.ctrlKey || e.metaKey || e.altKey || !front || el?.closest("input, textarea, select, [contenteditable], [role=dialog], [role=listbox]") || document.querySelector("dialog[open], [role=dialog]")) return;
+    const k = KEY[e.code];
+    if (e.code === "Space" && playing && (el === canvas || el === document.body)) { e.preventDefault(); if (!kid.up && !kid.inside && !e.repeat) { kid.vy = 9.5; kid.up = 0.01; ask.onJump(); run(); } return; }
+    if (!k || (!playing && !letter)) return; // arrows scroll the page until the game was touched
+    if (k !== "fast") { e.preventDefault(); playing = true; ask.onMove(); }
+    if (!e.repeat) keys.add(k); run();
+  };
+  const release = (e) => { keys.delete(KEY[e.code]); }, letGo = () => keys.clear(), elsewhere = (e) => { if (!canvas.parentElement.contains(e.target)) { playing = false; keys.clear(); } };
+  const cancel = () => { hold = null; }, leave = () => { hover = null; };
+  const hands = ask ? [["pointerdown", down], ["pointermove", drag], ["pointerup", up], ["pointercancel", cancel], ["pointerleave", leave]] : [];
+  const wide = ask ? [["keydown", press], ["keyup", release], ["blur", letGo], ["pointerdown", elsewhere]] : [];
+  let front = false;
+  hands.forEach(([k, f]) => canvas.addEventListener(k, f)); wide.forEach(([k, f]) => addEventListener(k, f));
+
   const V = (n) => new CatmullRomCurve3(PATH.map((q) => new Vector3(...q[n])), false, "centripetal"), eye = V(0), aim = V(1), look = new Vector3();
   let goal = 0, now = 0, loop = 0, seen = false, last = 0, frames = 0, slow = 0, ratio = Math.min(devicePixelRatio, 1.75), mouse = 0, sway = 0;
   let came = 0, going = 0; // the front view: how far the camera has arrived, and how far it is through the door
@@ -368,10 +556,11 @@ export function startIslamabad(canvas, { calm, front: cover }) {
     camera.setViewOffset(w, h, (right / 2) * (1 - line), ((bottom - top) / 2) * (1 - line), w, h);
   }
   function draw(t, dt = 0) {
-    big.rotation.y = calm ? 0.9 : t * 0.7; move(t); tick(going > 0, dt);
-    if (cover) facade(dt, t); else { eye.getPoint(now, camera.position); aim.getPoint(now, look); camera.position.x += sway * 2.2; }
+    big.rotation.y = calm ? 0.9 : t * 0.7; move(t); tick(going > 0 || kid?.inside === "library" || (kid && Math.hypot(kid.x, kid.z - 7.4) < 4.5), dt);
+    if (ask) { step(dt); eat(performance.now()); papers(t); orbit(dt, t); } else if (cover) facade(dt, t); else { eye.getPoint(now, camera.position); aim.getPoint(now, look); camera.position.x += sway * 2.2; }
     camera.lookAt(look);
     renderer.render(scene, camera);
+    if (ask) labels();
   }
   function frame(ms) {
     loop = requestAnimationFrame(frame);
@@ -379,6 +568,7 @@ export function startIslamabad(canvas, { calm, front: cover }) {
     last = ms;
     now += (goal - now) * (1 - Math.exp(-dt * 6)); sway += (mouse - sway) * (1 - Math.exp(-dt * 3));
     draw(calm ? 0 : ms / 1000, dt);
+    if (calm && !busy()) return run();
     slow += dt; // a weak phone gets fewer pixels, not a slow page
     if (++frames === 40) { if (slow / frames > 0.03 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.72); size(); } frames = slow = 0; }
   }
@@ -388,16 +578,35 @@ export function startIslamabad(canvas, { calm, front: cover }) {
     camera.aspect = w / h; camera.fov = camera.aspect < 1 ? lerp(74, 48, Math.max(0, (camera.aspect - 0.45) / 0.55)) : 44; camera.updateProjectionMatrix();
     draw(loop && !calm ? last / 1000 : 0); // a new size empties the canvas, so fill it at once
   }
-  const run = () => { const on = seen && !document.hidden && !calm; if (on && !loop) { last = performance.now(); loop = requestAnimationFrame(frame); } else if (!on && loop) { cancelAnimationFrame(loop); loop = 0; } };
+  const run = () => { const on = seen && !document.hidden && (!calm || (ask && busy())); if (on && !loop) { last = performance.now(); loop = requestAnimationFrame(frame); } else if (!on && loop) { cancelAnimationFrame(loop); loop = 0; } };
   const point = (e) => { if (e.pointerType === "mouse") mouse = e.clientX / innerWidth - 0.5; };
-  const watch = new ResizeObserver(size), view = new IntersectionObserver((all) => { const e = all.at(-1); seen = e.isIntersecting; run(); });
+  const watch = new ResizeObserver(size), view = new IntersectionObserver((all) => { const e = all.at(-1); seen = e.isIntersecting; front = e.intersectionRatio > 0.45; if (!front) keys.clear(); run(); }, { threshold: [0, 0.46] });
   watch.observe(canvas); view.observe(canvas); document.addEventListener("visibilitychange", run); addEventListener("pointermove", point, { passive: true });
   size();
   renderer.shadowMap.autoUpdate = false; // nothing large moves, so one shadow picture is enough
   return {
     enter() { going = 0.001; },
+    pick(id) { // null closes the shelf and the student walks on
+      const before = picked; picked = id; hover = null;
+      if (!id) { kid.goal = null; comeOut(); } else if (kid.inside !== id && !(OUTSIDE.includes(id) && kid.near === id)) runTo(id);
+      if (id || before || !kid.shown) aimCamera();
+      if (!kid.shown) { kid.shown = true; if (!id) { want[0] = 0.857; view3[0] = 0.5; } }
+      run(); if (calm) draw(0);
+    },
+    map(on) { map = on; kid.goal = null; aimCamera(); if (!on) want[0] = view3[0] + turnTo(view3[0], 0.857); if (calm) draw(0); },
+    stick(x, y) { stick.x = x; stick.y = y; if (!x && !y) stick.off = false; else playing = true; run(); },
+    jump() { if (!kid.up && !kid.inside) { kid.vy = 9.5; kid.up = 0.01; run(); } },
+    turn(by) { want[0] += by; rest = 0; if (calm) draw(0); },
+    count(next) { Object.assign(counts, next); if (calm) draw(0); },
+    send(to) { if (!calm && zones[to]) trip = { to, start: performance.now() }; if (!calm) kid.hops = 3; },
+    feed(n) { // false when nothing will move
+      if (calm || kid.near !== "cafe") return false;
+      if (meal) meal.left += n; else meal = { left: n, start: performance.now() };
+      return true;
+    },
     go(v) { if (!Number.isFinite(v)) return; goal = Math.min(1, Math.max(0, v)); if (calm) { now = goal; draw(0); } },
     stop() {
+      hands.forEach(([k, f]) => canvas.removeEventListener(k, f)); wide.forEach(([k, f]) => removeEventListener(k, f));
       seen = false; run(); watch.disconnect(); view.disconnect(); document.removeEventListener("visibilitychange", run); removeEventListener("pointermove", point);
       scene.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); if (o.isInstancedMesh) o.dispose(); });
       scene.background.dispose(); sun.shadow.dispose(); renderer.dispose();
