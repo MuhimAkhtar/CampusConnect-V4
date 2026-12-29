@@ -57,3 +57,13 @@ test("cookies: three for each different exam, none for the same one twice", () =
   const list = bakery([by("1", "Ali", papers[0]), by("1", "Ali", papers[0]), by("1", "Ali", papers[1]), by("2", "Sara", papers[2]), { ...papers[3], uploader: null }]);
   assert.deepEqual(list.map((b) => [b.name, b.cookies]), [["Ali", 6], ["Sara", 3]]);
 });
+
+test("campus: the way goes around walls and stays on campus", async () => {
+  const { crossing, inside, makeGuide, pushOut } = await import("../src/ui/walk.js");
+  const yard = [[0, 0], [60, 0], [60, 60], [0, 60]], wall = [[20, 10], [30, 10], [30, 60], [20, 60]], way = makeGuide(yard, [wall])([5, 40], [50, 40]);
+  assert.deepEqual(way.at(-1), [50, 40]);
+  let from = [5, 40]; for (const to of way) { for (let k = 0; k <= 50; k++) assert.ok(!inside([from[0] + ((to[0] - from[0]) * k) / 50, from[1] + ((to[1] - from[1]) * k) / 50], wall)); from = to; }
+  const out = pushOut(21, 40, wall, 1); assert.ok(Math.abs(out[0] - 19) < 1e-6 && out[1] === 40);
+  assert.equal(pushOut(10, 40, wall, 1), null);
+  assert.equal(crossing(5, 40, 1, 0, wall), 15);
+});

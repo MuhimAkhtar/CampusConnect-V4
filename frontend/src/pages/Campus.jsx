@@ -58,12 +58,12 @@ export function Campus({ papers, all, ready, reload, open, first }) {
     let gone = false;
     const el = canvas.current, lost = (e) => { e.preventDefault(); setOk(false); };
     el.addEventListener("webglcontextlost", lost);
-    import("../ui/islamabad").then(({ startIslamabad }) => {
+    import("../ui/campus").then(({ startCampus }) => {
       if (gone) return;
-      scene.current = startIslamabad(el, { calm, campus: {
+      scene.current = startCampus(el, { calm,
         labels: labels.current, onPick: (id) => pick.current(id), onEnter: (id) => pick.current(id), onLeave: () => pick.current(null), onWalk: () => setMap(false), onMove: () => setMoved(true), onJump: () => { play("pop"); setMoved(true); }, onBite: () => play("crunch"),
         inset: () => { const q = panel.current, side = el.clientWidth >= 900; return !now.current.place || !q ? NONE : side ? { right: q.offsetWidth + 24, bottom: 0 } : { right: 0, bottom: q.offsetHeight + 8 }; },
-      } });
+      });
       scene.current.count(now.current.counts);
       scene.current.pick(now.current.place);
       setDrawn(true);
@@ -134,6 +134,7 @@ export function Campus({ papers, all, ready, reload, open, first }) {
       </div>}
       <ul className="grid grid-cols-2 gap-2 lg:grid-cols-3 xl:grid-cols-6">{PLACES.map((p) => <li key={p.id}><button type="button" data-quiet onClick={() => { go(p.id); if (ok) box.current?.scrollIntoView({ behavior: calm ? "instant" : "smooth", block: "start" }); }} aria-pressed={place === p.id}
         className={`flex h-full min-h-14 w-full items-start max-md:items-center justify-between gap-2 rounded-2xl px-4 py-3 text-left xl:px-3 ${p.id === "upload" ? "btn-hot" : place === p.id ? "bg-ink text-bg" : "card hover:bg-soft"}`}><span><b className="block xl:text-[.94rem] xl:whitespace-nowrap">{p.name}</b><span className="text-sm opacity-80 max-md:hidden">{p.about}</span></span>{p.id === "upload" ? <Upload size={20} className="mt-0.5 shrink-0" /> : p.id === "cafe" ? <span className="flex shrink-0 items-center gap-1 font-show font-bold">{user && ready ? jar : ""}<Cookie size={20} aria-label="cookies" /></span> : <span className="font-show font-bold">{ready ? counts[p.id] : ""}</span>}</button></li>)}</ul>
+      <p className="text-sm text-mute">Buildings, roads and trees are in their real places. Map data © <a className="link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Looks and heights are simplified.</p>
       {!ok && shelf}
     </section>
   );
