@@ -14,7 +14,7 @@ let seed = 7;
 const rnd = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
 
 /** Collects many copies of one shape and draws them in a single call. */
-class Pile {
+export class Pile {
   constructor(shape, material) { this.shape = shape; this.material = material; this.list = []; }
   add(x, y, z, w, h, d, color = "#ffffff", turn = 0, tilt = 0) { this.list.push([x, y, z, w, h, d, color, turn, tilt]); return this; }
   build(scene, shadow = true) {
@@ -43,7 +43,7 @@ function beam(a, b, thick, material) {
   return m;
 }
 
-function mosque(scene, night, box, glow) {
+export function mosque(scene, night, box, glow) {
   const shell = new MeshLambertMaterial({ color: WHITE, side: DoubleSide, emissive: night ? "#8d8a7c" : "#000000", emissiveIntensity: 0.55 });
   const rib = new MeshLambertMaterial({ color: "#ffffff", emissive: night ? "#a8a390" : "#000000", emissiveIntensity: 0.6 });
   const glass = new MeshBasicMaterial({ color: night ? "#ffcf7d" : "#46616d", side: DoubleSide }), gold = new MeshBasicMaterial({ color: "#f3b63a" });
@@ -142,7 +142,7 @@ function gate(scene, night, box, lit, wall, z0) {
   let now = 0;
   return (open, dt) => { now += ((open ? 1 : 0) - now) * (1 - Math.exp(-dt * 6)); for (const [g, s] of doors) g.rotation.y = s * now * 1.45; };
 }
-function library(scene, night, box, glass, lit, egg, z0) {
+export function library(scene, night, box, glass, lit, egg, z0) {
   const R = 46, wall = brickwork(scene);
   for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { // wings that bend away from the lawn
     const q = s * (0.215 + i * 0.066), x = R * Math.sin(q), z = z0 - R * (1 - Math.cos(q)), out = (n, up) => [x + n * Math.sin(q), up, z + n * Math.cos(q)];
@@ -273,7 +273,7 @@ function campus(scene, box, glass, lit, night, egg, green, pine, z0) {
   return { zones, doors, trees, big };
 }
 
-const lerp = (a, b, t) => a + (b - a) * t;
+export const lerp = (a, b, t) => a + (b - a) * t;
 const PATH = [ // camera place, then the point it looks at
   [[-22, 6, 72], [0, 15, 0]], [[3, 4.5, 64], [0, 14, 0]], [[32, 16, 66], [0, 12, 0]], [[34, 36, 104], [0, 5, 6]], [[30, 46, 176], [0, 3, 70]], [[36, 34, 246], [-6, 2, 178]], [[12, 21, 226], [-6, 4, 166]], [[3, 13.5, 193], [0, 6.6, 148]],
 ];

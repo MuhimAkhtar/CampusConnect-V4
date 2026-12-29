@@ -233,6 +233,17 @@ class PapersAndPages(Base):
         self.assertIn('noindex', self.client().get('/rides').text)
         self.assertEqual(self.client().get('/whatever').status_code, 404)
 
+    def test_info_pages_are_open_to_search_engines(self):
+        c, sitemap = self.client(), self.client().get('/sitemap.xml').text
+        for url, words in (('/about', 'Muhim Akhtar'), ('/contact', '+923156726811'), ('/privacy', 'Google Analytics')):
+            r = c.get(url)
+            self.assertEqual(r.status_code, 200, url)
+            self.assertIn(words, r.text)
+            self.assertIn(f'<link rel="canonical" href="https://www.cuiconnect.app{url}">', r.text)
+            self.assertNotIn('noindex', r.text)
+            self.assertIn(f'<loc>https://www.cuiconnect.app{url}</loc>', sitemap)
+        self.assertEqual(c.get('/privacy-policy').headers['Location'], '/privacy')
+
     def test_search_engines_keep_pages_when_the_database_is_away(self):
         with patch('routes.pages.all_papers', side_effect=PyMongoError('away')):
             for url in ('/past-papers/csc241', '/sitemap.xml'):

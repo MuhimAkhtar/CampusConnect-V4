@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useLoad } from "../lib/api";
 import { hourNow } from "../lib/format";
 import Flight from "../ui/Flight";
+import { Foot } from "../ui/Foot";
 import Horizon from "../ui/Horizon";
 import { PaperSearch } from "./PaperSearch";
 
@@ -59,10 +60,7 @@ export default function Landing() {
         {FAQ.map(([q, a]) => <details key={q} className="group card mb-3 p-5"><summary className="flex min-h-8 list-none items-center justify-between gap-4 font-semibold">{q}<span className="text-2xl leading-none text-hot transition-transform group-open:rotate-45">+</span></summary><p className="mt-3 text-mute">{a}</p></details>)}
       </section>
 
-      <footer className="relative overflow-hidden"><Horizon className="block h-44 w-full" />
-        <div className="bg-ink text-bg"><div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-6 px-5 py-10"><p className="max-w-xs text-sm opacity-85">CampusConnect is made by students for students. It is not an official COMSATS website.</p>
-          <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 font-semibold"><Link to="/past-papers">Past papers</Link><Link to="/gpa-calculator">GPA calculator</Link><Link to="/merit-calculator">Merit calculator</Link><Link to="/login">Log in</Link></nav></div></div>
-      </footer>
+      <Foot />
     </main>
   );
 }

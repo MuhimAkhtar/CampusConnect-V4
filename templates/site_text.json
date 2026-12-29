@@ -1,0 +1,135 @@
+{
+ "person": {
+  "name": "Muhim Akhtar",
+  "phone": "+923156726811",
+  "shown": "0315 6726811",
+  "email": "muhimakhtar4@gmail.com"
+ },
+ "about": {
+  "title": "About CampusConnect - Made by a COMSATS Islamabad Student",
+  "description": "CampusConnect is a free student hub for COMSATS University Islamabad: past papers, rides, hostels, a marketplace and calculators. See who makes it and why.",
+  "h1": "The campus, in one place",
+  "chapters": [
+   [
+    "The campus, in one place",
+    "CampusConnect is a free website for COMSATS students. Drag the island to look around."
+   ],
+   [
+    "Papers that find you",
+    "Past papers used to live in ten WhatsApp groups and a few old Drives. Now one search opens them, and nobody has to log in."
+   ],
+   [
+    "More than papers",
+    "Share a ride to Park Road, find a room, sell a calculator, or get your lost wallet back."
+   ],
+   [
+    "Made by one of you",
+    "I am Muhim Akhtar, a software engineering student at COMSATS Islamabad. I build CampusConnect for my classmates and my juniors."
+   ]
+  ],
+  "more": [
+   [
+    "Where do the papers come from?",
+    "Students share them. Some were collected by other COMSATS students who were happy to pass them on. If a paper has the wrong label, or should not be here, tell me and I will fix it."
+   ],
+   [
+    "Is this an official COMSATS website?",
+    "No. CampusConnect is made by a student and is not run by COMSATS University. For official matters, use the university's own website."
+   ],
+   [
+    "What does it cost?",
+    "Nothing. Every past paper is free to open and download."
+   ]
+  ]
+ },
+ "contact": {
+  "title": "Contact CampusConnect - Muhim Akhtar, COMSATS Islamabad",
+  "description": "Contact Muhim Akhtar, who makes CampusConnect. Call or message 0315 6726811, or email muhimakhtar4@gmail.com about past papers, accounts and ideas.",
+  "h1": "Write to Muhim",
+  "intro": "A wrong paper, a login problem, or an idea for the site: it all reaches me, Muhim Akhtar."
+ },
+ "privacy": {
+  "title": "Privacy Policy - CampusConnect",
+  "description": "What CampusConnect keeps about you, why, who helps run the site, and how to have your account and data deleted.",
+  "h1": "Privacy policy",
+  "updated": "30 December 2026",
+  "intro": "You can read past papers and use the calculators without an account. This page says what CampusConnect keeps when you do more than that.",
+  "parts": [
+   [
+    "What you give us",
+    [
+     "Your account: name, email address and password. The password is stored only in a scrambled form that nobody can read back.",
+     "Your profile, if you fill it in: department, semester, roll number, city, phone number, a short bio and a picture.",
+     "What you post: past papers, rides, hostels, items for sale, events, lost and found reports, reviews and messages to other students."
+    ]
+   ],
+   [
+    "What is kept automatically",
+    [
+     "Your internet address, for a few minutes, to stop people who try passwords or codes again and again.",
+     "Visits, counted by Google Analytics: which pages are opened, roughly where from, and on what kind of device.",
+     "Our hosting company keeps short technical logs, such as the time and address of a request."
+    ]
+   ],
+   [
+    "What others can see",
+    [
+     "Past papers and the name of the person who shared them are public, and search engines can find them.",
+     "Your posts, your name and your picture can be seen by students who are logged in. So can a phone number that you write in a post.",
+     "The department, semester, roll number, city, phone number and bio in your profile are shown only to you.",
+     "Messages are shown only to you and the person you write to. They are not end-to-end encrypted, so do not send passwords or bank details in them."
+    ]
+   ],
+   [
+    "What we use it for",
+    [
+     "To run the site: log you in, show your posts, send you codes and alerts, and stop misuse.",
+     "We do not sell your data."
+    ]
+   ],
+   [
+    "Cookies and storage",
+    [
+     "One cookie keeps you logged in for up to 30 days.",
+     "Google Analytics sets its own cookies to count visits. You can block them in your browser and the site still works.",
+     "Your theme, sound setting and calculator marks stay in your own browser."
+    ]
+   ],
+   [
+    "Companies that help run the site",
+    [
+     "Vercel hosts the website, MongoDB Atlas holds the database, and Cloudflare stores the uploaded files.",
+     "An email delivery service sends the 6-digit codes.",
+     "OpenStreetMap draws the maps on the rides pages.",
+     "If you turn on AI search, your browser downloads the AI model from Hugging Face and jsDelivr. The AI then runs on your own device: your searches and photos are not sent to an AI company.",
+     "These companies may keep data on servers outside Pakistan."
+    ]
+   ],
+   [
+    "Ads",
+    [
+     "There are no ads on CampusConnect today. If that changes, this page will first say which company shows them and what cookies it uses."
+    ]
+   ],
+   [
+    "Change it or have it deleted",
+    [
+     "You can edit your profile and delete your own posts at any time.",
+     "To have your whole account deleted, write to me from the email address you signed up with."
+    ]
+   ],
+   [
+    "Your name on a past paper",
+    [
+     "Some scans show a student's name or roll number. We cover the ones we find. If you see yours, or you own a paper that should not be here, send me the link and I will remove it."
+    ]
+   ],
+   [
+    "Changes to this page",
+    [
+     "If the policy changes, the date at the top changes too."
+    ]
+   ]
+  ]
+ }
+}

@@ -13,9 +13,10 @@ import { Avatar, Busy, Empty, Page } from "./ui/kit";
 const from = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
 const papers = () => import("./pages/Papers"), rides = () => import("./pages/Rides"), homes = () => import("./pages/Hostels"), market = () => import("./pages/Market");
 const events = () => import("./pages/Events"), lost = () => import("./pages/Lost"), chat = () => import("./pages/Messages"), calc = () => import("./pages/Calculators");
-const account = () => import("./pages/Account"), auth = () => import("./pages/Auth"), hub = () => import("./pages/Hub");
+const account = () => import("./pages/Account"), auth = () => import("./pages/Auth"), hub = () => import("./pages/Hub"), info = () => import("./pages/Info");
 const PUBLIC = [
   ["/past-papers", from(papers, "Papers")], ["/past-papers/:slug", from(papers, "Course")], ["/gpa-calculator", from(calc, "Gpa")], ["/merit-calculator", from(calc, "Merit")],
+  ["/about", from(info, "About")], ["/contact", from(info, "Contact")], ["/privacy", from(info, "Privacy")],
 ];
 const GUEST = [["/login", from(auth, "Login")], ["/register", from(auth, "Register")], ["/verify-otp", from(auth, "Verify")], ["/forgot-password", from(auth, "Forgot")], ["/reset-password", from(auth, "Reset")]];
 const MEMBER = [
@@ -152,6 +153,7 @@ function Shell({ children }) {
       <div className="mt-4 flex items-center gap-1 sm:hidden"><SoundButton /><ThemeButton /><span className="text-sm text-mute">Sound and theme</span></div>
       {user ? <div className="mt-4 grid grid-cols-2 gap-3"><Link to="/profile" onClick={close} className="btn btn-soft"><UserRound size={18} />Profile</Link><button className="btn btn-soft" onClick={() => { close(); signOut(); }}><LogOut size={18} />Log out</button></div>
         : <div className="mt-4 grid grid-cols-2 gap-3"><Link to="/login" onClick={close} className="btn btn-soft">Log in</Link><Link to="/register" onClick={close} className="btn btn-hot">Join free</Link></div>}
+      <nav aria-label="About the site" className="mt-3 flex flex-wrap gap-x-6 text-sm font-semibold text-mute">{[["/about", "About"], ["/contact", "Contact"], ["/privacy", "Privacy policy"]].map(([to, name]) => <Link key={to} to={to} onClick={close} className="flex min-h-11 items-center hover:text-ink">{name}</Link>)}</nav>
     </Sheet>
     <Command open={find} onClose={closeFind} />
   </>);

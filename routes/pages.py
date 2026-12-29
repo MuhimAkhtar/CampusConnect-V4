@@ -16,6 +16,10 @@ FAQ = [
     ('Who can join CampusConnect?', 'COMSATS students can sign up with a COMSATS email or a Gmail address. A code sent by email confirms the account.'),
     ('How is the COMSATS GPA worked out?', 'Quizzes count 15%, assignments 10%, the midterm 25% and the terminal exam 50%. The GPA calculator adds them up and gives the grade and grade points.'),
 ]
+TEXT = json.loads((SHELL.parent / 'site_text.json').read_text(encoding='utf-8'))  # the React pages show the same words
+PERSON = {'@type': 'Person', 'name': TEXT['person']['name'], 'email': TEXT['person']['email'], 'telephone': TEXT['person']['phone'],
+          'affiliation': {'@type': 'CollegeOrUniversity', 'name': 'COMSATS University Islamabad'}}
+MORE = '<p><a href="/about">About</a> · <a href="/contact">Contact</a> · <a href="/privacy">Privacy policy</a> · <a href="/past-papers">Past papers</a></p>'
 PRIVATE = {'dashboard': 'Dashboard', 'rides': 'Rides', 'hostels': 'Hostels', 'marketplace': 'Marketplace', 'events': 'Events',
            'lost-found': 'Lost & Found', 'messages': 'Messages', 'notifications': 'Alerts', 'search': 'Search', 'profile': 'Profile', 'lms': 'SIS Portal'}
 
@@ -64,7 +68,7 @@ def home():
         'CampusConnect: COMSATS Past Papers, Rides, Hostels & Student Hub',
         'The student hub for COMSATS University Islamabad. Free past papers, GPA calculator, shared rides, hostels, marketplace, events and lost & found.',
         f'<h1>CampusConnect, the COMSATS student hub</h1><p><a href="/past-papers">COMSATS past papers</a> · <a href="/gpa-calculator">GPA calculator</a> · '
-        f'<a href="/merit-calculator">Merit calculator</a> · <a href="/register">Join</a></p><h2>Past papers by course</h2><ul>{links}</ul><h2>Questions</h2>{faq}',
+        f'<a href="/merit-calculator">Merit calculator</a> · <a href="/register">Join</a></p><h2>Past papers by course</h2><ul>{links}</ul><h2>Questions</h2>{faq}{MORE}',
         '/', [{'@context': 'https://schema.org', '@type': 'WebSite', 'name': 'CampusConnect', 'url': SITE + '/', 'potentialAction': {
             '@type': 'SearchAction', 'target': SITE + '/past-papers?q={search_term_string}', 'query-input': 'required name=search_term_string'}},
             {'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': [
@@ -130,6 +134,44 @@ def merit():
                 data=[crumbs(('Home', '/'), ('Merit calculator', '/merit-calculator'))])
 
 
+def info(name, kind, body, about):
+    t = TEXT[name]
+    return send(t['title'], t['description'], f'<h1>{escape(t["h1"])}</h1>{body}{MORE}', data=[
+        crumbs(('Home', '/'), (t['h1'], f'/{name}')),
+        {'@context': 'https://schema.org', '@type': kind, 'name': t['title'], 'description': t['description'], 'url': f'{SITE}/{name}', 'mainEntity': about}])
+
+
+@bp.get('/about')
+def about():
+    t = TEXT['about']
+    body = ''.join(f'<h2>{escape(h)}</h2><p>{escape(p)}</p>' for h, p in t['chapters'] + t['more'])
+    return info('about', 'AboutPage', body, {'@type': 'Organization', 'name': 'CampusConnect', 'url': SITE + '/', 'logo': SITE + '/static/icon-512.png', 'founder': PERSON})
+
+
+@bp.get('/contact')
+def contact():
+    p = TEXT['person']
+    body = (f'<p>{escape(TEXT["contact"]["intro"])}</p><ul><li>Phone and WhatsApp: <a href="tel:{p["phone"]}">{p["shown"]}</a></li>'
+            f'<li>Email: <a href="mailto:{p["email"]}">{p["email"]}</a></li></ul>')
+    return info('contact', 'ContactPage', body, {'@type': 'Organization', 'name': 'CampusConnect', 'url': SITE + '/', 'founder': PERSON, 'contactPoint': {
+        '@type': 'ContactPoint', 'contactType': 'customer support', 'telephone': p['phone'], 'email': p['email'], 'areaServed': 'PK', 'availableLanguage': ['en', 'ur']}})
+
+
+@bp.get('/privacy')
+def privacy():
+    t = TEXT['privacy']
+    body = f'<p>Last changed on {t["updated"]}</p><p>{escape(t["intro"])}</p>' + ''.join(
+        f'<h2>{escape(h)}</h2><ul>' + ''.join(f'<li>{escape(x)}</li>' for x in lines) + '</ul>' for h, lines in t['parts'])
+    return info('privacy', 'WebPage', body, {'@type': 'Organization', 'name': 'CampusConnect', 'url': SITE + '/'})
+
+
+@bp.get('/about-us')
+@bp.get('/contact-us')
+@bp.get('/privacy-policy')
+def old_names():
+    return redirect({'about-us': '/about', 'contact-us': '/contact', 'privacy-policy': '/privacy'}[request.path.strip('/')], 301)
+
+
 @bp.get('/calculators')
 def calculators():
     return redirect('/gpa-calculator', 301)
@@ -158,7 +200,7 @@ def sitemap():
     except PyMongoError:  # never hand out a list without the courses
         return Response('Please try again in a minute.', 503, {'Retry-After': '60'})
     newest = papers[0]['at'][:10] if papers and papers[0]['at'] else None
-    rows = [('/', newest), ('/past-papers', newest), ('/gpa-calculator', None), ('/merit-calculator', None), ('/register', None), ('/login', None)]
+    rows = [('/', newest), ('/past-papers', newest), ('/gpa-calculator', None), ('/merit-calculator', None), ('/about', None), ('/contact', None), ('/privacy', None), ('/register', None), ('/login', None)]
     rows += [(f'/past-papers/{s}', max((p['at'][:10] for p in g if p['at']), default=None)) for s, _, _, g in courses(papers)]
     xml = ''.join(f'<url><loc>{SITE}{u}</loc>{f"<lastmod>{d}</lastmod>" if d else ""}</url>' for u, d in rows)
     response = Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{xml}</urlset>', mimetype='application/xml')
