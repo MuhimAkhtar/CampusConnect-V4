@@ -68,7 +68,7 @@ function build(scene, night) {
   const finish = (q, to) => { q.box.build(to); q.glass.build(to, false); q.lit.build(to, false); q.egg.build(to); q.pine.build(to); };
   const { box, glass, lit, egg, pine } = piles(true), crown = new Pile(ball, leafy(true)), trunk = new Pile(cube, leafy(false)), disc = new Pile(new CylinderGeometry(0.5, 0.5, 1, 14), paint());
   const brick = new Shell(), plain = new Shell(), ground = new Shell(), zones = {}, doors = {}, solid = [], trees = [], names = [], touches = [];
-  const edge = pts(PLAN.edge), roads = PLAN.roads.map((r) => ({ wide: r.wide * K * 1.35, at: pts(r.at) })), paths = PLAN.paths.map(pts), drive = pts(PLAN.drive);
+  const edge = pts(PLAN.edge), roads = PLAN.roads.map((r) => ({ wide: r.wide * K * 1.55, at: pts(r.at) })), paths = PLAN.paths.map(pts), drive = pts(PLAN.drive);
 
   // Ground, lawns, courts, roads and paths
   ground.top(edge, 0.02, night ? "#4f7a3a" : "#7ba23f");
@@ -78,9 +78,10 @@ function build(scene, night) {
     if (c.kind === "cricket") { const [x, z] = middle(p); box.add(x, 0.06, z, 2, 0.06, 10, "#d9c18c", 0.35); }
   }
   const ribbon = (line, wide, y, color) => line.forEach((a, i) => { const b = line[i + 1]; disc.add(a[0], y, a[1], wide, 0.05, wide, color); if (b) box.add((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, wide, 0.05, Math.hypot(b[0] - a[0], b[1] - a[1]), color, Math.atan2(b[0] - a[0], b[1] - a[1])); });
-  paths.forEach((p, i) => ribbon(p, 1.25, 0.07 + (i % 4) * 0.004, PATH));
+  paths.forEach((p, i) => ribbon(p, 2.3, 0.07 + (i % 4) * 0.004, PATH));
   roads.forEach((r, i) => ribbon(r.at, r.wide, 0.1 + (i % 6) * 0.004, r.wide > 4 ? "#59616a" : PAVE));
-  const nearRoad = (x, z, skip) => roads.some((r, i) => i !== skip && r.at.some((a, k) => { const b = r.at[k + 1]; if (!b) return false; const dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < r.wide / 2 + 0.1; }));
+  const near = (line, x, z, far) => line.some((a, k) => { const b = line[k + 1]; if (!b) return false; const dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < far; });
+  const nearRoad = (x, z, skip, more = 0.1) => roads.some((r, i) => i !== skip && near(r.at, x, z, r.wide / 2 + more));
   roads.forEach((r, i) => { // black and white kerbs
     if (r.wide > 4) return;
     let n = 0; r.at.forEach((a, k) => { const b = r.at[k + 1]; if (!b) return; const l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
@@ -155,7 +156,7 @@ function build(scene, night) {
   const globe = new Group(), blue = new MeshLambertMaterial({ color: "#27418f", emissive: "#27418f", emissiveIntensity: night ? 0.5 : 0.1 }), white = new MeshLambertMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: night ? 0.35 : 0 });
   const orb = new Mesh(new SphereGeometry(1.05, 22, 16), blue); orb.position.y = 2; globe.add(orb); for (let i = 0; i < 4; i++) { const m = new Mesh(new TorusGeometry(1.06, 0.05, 6, 30), white); m.position.y = 2; m.rotation.y = (i * Math.PI) / 4; globe.add(m); } globe.position.set(rx, 0.2, rz); globe.traverse((o) => { o.castShadow = true; }); scene.add(globe);
   disc.add(rx, 0.25, rz, 2.4, 0.8, 2.4, STONE); for (let i = 0; i < 12; i++) egg.add(rx + Math.sin(i * 0.524) * 1.7, 0.2, rz + Math.cos(i * 0.524) * 1.7, 0.6, 0.6, 0.6, i % 2 ? "#c8322b" : "#d9574f"); trees.push([rx, rz, 1.5]);
-  for (let i = 1; i < 7; i++) { const z = lerp(-262, -304, i / 6), x = 80 + (-258 - z) * 0.62; palm(x * K, z * K, 1); } // down the middle of the avenue
+ 
   { const a = [95 * K, -317 * K], b = [120 * K, -302 * K], turn = Math.atan2(b[1] - a[1], a[0] - b[0]), l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = Math.sin(turn), nz = Math.cos(turn), spot = (s) => [lerp(a[0], b[0], s), lerp(a[1], b[1], s)];
     for (const s of [0, 0.5, 1]) { const [x, z] = spot(s); box.add(x, 0, z, 1.5, 6, 1.5, BRICK, turn).add(x, 6, z, 1.9, 0.3, 1.9, STONE, turn); trees.push([x, z, 1]); }
     const [x, z] = spot(0.5); box.add(x, 6.3, z, l + 2.4, 1.7, 1.1, "#efe3cc", turn).add(x, 8, z, l + 2.9, 0.25, 1.5, DARK, turn);
@@ -167,8 +168,8 @@ function build(scene, night) {
   });
   PLAN.hedges.map(pts).forEach((h) => h.forEach((a, i) => { const b = h[i + 1]; if (b) box.add((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, 0.8, 0.9, Math.hypot(b[0] - a[0], b[1] - a[1]) + 0.5, LEAF[1], Math.atan2(b[0] - a[0], b[1] - a[1])); }));
 
-  // Every tree on the map, but none in front of a door
-  const free = (x, z) => !nearRoad(x, z) && Math.hypot(x - rx, z - rz) > 6 && Math.hypot(x - START.x, z - START.z) > 5 && Object.values(doors).every((q) => { const dx = x - q.x, dz = z - q.z, out = dx * q.nx + dz * q.nz, side = Math.abs(dx * q.nz - dz * q.nx); return out < -5 || out > 23 || side > 6; }) && !solid.some((s) => pushOut(x, z, s.ring, 0.9));
+  // The trees on the map, but none beside a road or a path, or in front of a door
+  const free = (x, z) => !nearRoad(x, z, -1, 3) && !paths.some((p) => near(p, x, z, 3.8)) && Math.hypot(x - rx, z - rz) > 6 && Math.hypot(x - START.x, z - START.z) > 5 && Object.values(doors).every((q) => { const dx = x - q.x, dz = z - q.z, out = dx * q.nx + dz * q.nz, side = Math.abs(dx * q.nz - dz * q.nx); return out < -5 || out > 23 || side > 6; }) && !solid.some((s) => pushOut(x, z, s.ring, 0.9));
   const tree = (x, z, s, needle) => {
     const c = LEAF[Math.floor(rnd(0, 4))]; trunk.add(x, 0, z, 0.3 * s, 2.6 * s, 0.3 * s, "#6a4b35");
     if (needle) for (let i = 0; i < 2; i++) pine.add(x, (1.6 + i * 2) * s, z, (3 - i) * s, 3.6 * s, (3 - i) * s, c); else { crown.add(x, 1.9 * s, z, 3.3 * s, 3.1 * s, 3.3 * s, c, rnd(0, 3)); if (rnd() < 0.5) crown.add(x + 0.9 * s, 2.6 * s, z + 0.5 * s, 2.3 * s, 2.1 * s, 2.3 * s, LEAF[1], rnd(0, 3)); }
