@@ -112,11 +112,10 @@ function Shell({ children }) {
       <div className="mx-auto flex h-[4.4rem] max-w-7xl items-center gap-1 px-4">
         <div className={solid ? "" : "rounded-2xl bg-bg/85 pr-3 pl-1"}><Logo /></div>
         <nav aria-label="Main" className="mx-auto hidden items-center rounded-full bg-card p-1 lg:flex">
-          {places.slice(user ? 1 : 0, user ? 6 : 3).map(([to, label]) => (
+          {(user ? places.slice(1, 6) : [...places.slice(0, 3), ["/merit-calculator", "Merit"], ["/about", "About"], ["/contact", "Contact"]]).map(([to, label]) => (
             <NavLink key={to} to={to} className={({ isActive }) => `relative rounded-full px-4 py-2 text-sm font-semibold ${isActive ? "text-bg" : "text-mute hover:text-ink"}`}>
               {({ isActive }) => <>{isActive && <motion.span layoutId="nav" className="absolute inset-0 rounded-full bg-ink" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}<span className="relative">{label}</span></>}
             </NavLink>))}
-          {!user && <NavLink to="/merit-calculator" className="rounded-full px-4 py-2 text-sm font-semibold text-mute hover:text-ink">Merit</NavLink>}
           {user && <button className="rounded-full px-4 py-2 text-sm font-semibold text-mute hover:text-ink" onClick={() => setSheet("menu")}>More</button>}
         </nav>
         <div className={`ml-auto flex items-center rounded-full lg:ml-0 ${solid ? "" : "bg-bg/85"}`}>
