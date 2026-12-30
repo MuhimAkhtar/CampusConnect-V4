@@ -9,6 +9,17 @@ from helpers import ApiError, field, find_or_404, iso, limit, login_required, my
 
 bp = Blueprint('papers', __name__, url_prefix='/api/papers')
 TYPES = ('Mid', 'Final', 'Quiz')
+CAMPUSES = ('Islamabad', 'Lahore', 'Abbottabad', 'Wah', 'Attock', 'Sahiwal', 'Vehari')
+IN_TEACHER = re.compile(r',?\s*\b(' + '|'.join(CAMPUSES) + r') campus\b', re.I)
+
+
+def campus_of(doc):
+    """(campus, teacher). Many papers carry the campus behind the teacher's name, such as "Dr. Ali, Lahore campus"."""
+    teacher = str(doc.get('instructor_name') or '')
+    found = IN_TEACHER.search(teacher)
+    if found:
+        teacher = IN_TEACHER.sub('', teacher).strip(' ,')
+    return doc.get('campus') or (found.group(1).capitalize() if found else ''), teacher
 
 
 def slug(code):
@@ -20,12 +31,13 @@ def all_papers():
     db = get_db()
     docs = list(db.past_papers.find().sort('created_at', -1).limit(5000))
     people = users_by_id(db, [p.get('user_id') for p in docs])
+    where = [campus_of(p) for p in docs]
     return [{
         'id': str(p['_id']), 'subject': p.get('subject', ''), 'code': p.get('course_code', ''), 'slug': slug(p.get('course_code', '')),
         'year': p.get('exam_year', ''), 'type': p.get('exam_type', ''), 'semester': p.get('semester', ''),
-        'teacher': p.get('instructor_name', ''), 'file': p.get('file_url', ''),
+        'teacher': teacher, 'campus': campus, 'file': p.get('file_url', ''),
         'by': people.get(p.get('user_id'), {}).get('full_name', 'A student'), 'uploader': p.get('user_id'), 'at': iso(p.get('created_at')),
-    } for p in docs]
+    } for p, (campus, teacher) in zip(docs, where)]
 
 
 def courses(papers):
@@ -55,7 +67,7 @@ def upload():
     doc = {'user_id': my_id(), 'subject': field('subject', max_len=100), 'course_code': field('code', 'Course code', 20).upper(),
            'exam_year': number('year', low=2000, high=now().year + 1, whole=True), 'exam_type': field('type', choices=TYPES),
            'semester': field('semester', max_len=20, required=False), 'instructor_name': field('teacher', 'Teacher', 80, required=False),
-           'created_at': now()}
+           'campus': field('campus', choices=CAMPUSES, required=False), 'created_at': now()}
     if not slug(doc['course_code']):
         raise ApiError('Please write a course code like CSC241.')
     doc['file_url'] = save_file(request.files.get('pdf'), 'papers', ('pdf',))

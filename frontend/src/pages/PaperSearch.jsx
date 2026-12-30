@@ -13,11 +13,11 @@ function Mark({ text, q }) {
 }
 
 /** The search box for papers. Suggestions start with the very first letter. */
-export function PaperSearch({ value, onChange, onPick, onSubmit, big }) {
+export function PaperSearch({ value, onChange, onPick, onSubmit, big, papers }) {
   const [own, setOwn] = useState(""), [open, setOpen] = useState(false), [at, setAt] = useState(-1);
   const text = value ?? own, set = onChange ?? setOwn, id = useId(), box = useRef();
   const { data } = useLoad("/papers"), q = useDeferredValue(text.trim());
-  const courses = useMemo(() => toCourses(data?.papers ?? []), [data]);
+  const courses = useMemo(() => toCourses(papers ?? data?.papers ?? []), [papers, data]);
   const list = useMemo(() => (q ? find(courses, q, (c) => [[c.subject, 1], [c.code, 0.98]]).slice(0, 6) : []), [q, courses]);
   useEffect(() => setAt(-1), [q]);
   useEffect(() => { const out = (e) => !box.current?.contains(e.target) && setOpen(false); addEventListener("pointerdown", out); return () => removeEventListener("pointerdown", out); }, []);

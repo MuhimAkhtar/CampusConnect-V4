@@ -11,7 +11,7 @@ import { makeKid } from "./kid";
 const at = new Object3D(), ease = (q) => q * q * (3 - 2 * q), clamp = (v) => Math.min(1, Math.max(0, v));
 
 /** The parts both scenes share: sky, light, drag to turn, and a loop that rests when nobody looks. */
-function stage(canvas, calm, { far, onDraw, onTap }) {
+export function stage(canvas, calm, { far, onDraw, onTap }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" }), scene = new Scene(), camera = new PerspectiveCamera(36, 1, 0.3, 900);
   const hour = hourNow(), night = hour < 5.7 || hour >= 18.6, day = Math.max(0, Math.sin(((hour - 5.7) / 12.9) * Math.PI)), sky = skyAt(hour);
   const paper = document.createElement("canvas"); paper.width = 4; paper.height = 256;
@@ -52,12 +52,12 @@ function stage(canvas, calm, { far, onDraw, onTap }) {
   S.redraw = () => draw(0);
   S.stop = () => {
     seen = false; run(); watch.disconnect(); view.disconnect(); canvas.removeEventListener("pointerdown", down); wide.forEach(([k, f]) => removeEventListener(k, f)); document.removeEventListener("visibilitychange", run);
-    scene.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); scene.background.dispose(); renderer.dispose();
+    scene.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); scene.background.dispose(); renderer.dispose(); setTimeout(() => { if (!canvas.isConnected) renderer.forceContextLoss(); });
   };
   return S;
 }
-const flat = (color, extra) => new MeshLambertMaterial({ color, flatShading: true, ...extra });
-function clouds(scene, night, spots) {
+export const flat = (color, extra) => new MeshLambertMaterial({ color, flatShading: true, ...extra });
+export function clouds(scene, night, spots) {
   const puff = new Pile(new IcosahedronGeometry(0.5, 1), new MeshLambertMaterial({ color: night ? "#5b6d92" : "#ffffff", emissive: night ? "#26334f" : "#8fa6b5", emissiveIntensity: 0.5, flatShading: true })), sky = new Group();
   for (const [x, y, z, s] of spots) for (const [a, b, c, w] of [[0, 0, 0, 1], [0.62, -0.1, 0.1, 0.7], [-0.64, -0.12, 0, 0.74], [0.18, 0.22, -0.1, 0.66]]) puff.add(x + a * s, y + b * s, z + c * s, s * w * 1.2, s * w * 0.72, s * w);
   puff.build(sky, false); scene.add(sky); return sky;

@@ -8,6 +8,9 @@ export const PLACES = [
   { id: "library", name: "Library", about: "Every paper, A to Z" },
   { id: "upload", name: "Share a paper", about: "Drop a PDF, help a junior" },
 ];
+/** The buildings of a campus. The blocks have their official names in Islamabad only. Elsewhere they are named after the papers inside. */
+const ELSEWHERE = { b1: "Engineering Block", b2: "Computing Block", b3: "Science and Business", cafe: "Student Cafe" };
+export const placesOf = (campus) => (campus === "Islamabad" ? PLACES : PLACES.map((p) => ({ ...p, name: ELSEWHERE[p.id] ?? p.name })));
 export function placeOf(code) {
   const letters = String(code ?? "").toUpperCase().match(/^[A-Z]+/)?.[0];
   return PLACES.find((p) => p.codes?.includes(letters))?.id ?? "b3";

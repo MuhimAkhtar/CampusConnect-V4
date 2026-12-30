@@ -5,6 +5,7 @@ import {
   InstancedMesh, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Plane, Raycaster, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { hourNow } from "../lib/format";
+import { backdrop, front as hallOf, kit, mass, palm, STYLES } from "./campuses";
 import { skyAt } from "./Horizon";
 import { makeKid } from "./kid";
 
@@ -71,24 +72,24 @@ export function mosque(scene, night, box, glow) {
   (night ? glow : box).add(0, 0.42, 30, 13, 0.1, 7, night ? "#2b5674" : "#69aecb");
 }
 
-function windows(glass, lit, night, x, y, z, w, h, d, turn, color = "#33505c") {
+export function windows(glass, lit, night, x, y, z, w, h, d, turn, color = "#33505c") {
   if (night && rnd() < 0.52) lit.add(x, y, z, w, h, d, rnd() < 0.8 ? "#ffd284" : "#cfe6ff", turn); else glass.add(x, y, z, w, h, d, night ? "#1b2c37" : color, turn);
 }
 
-function sign(text, back = "#b08a68", ink = "#1d1712") {
+export function sign(text, back = "#b08a68", ink = "#1d1712") {
   const c = document.createElement("canvas"); c.width = 1024; c.height = 96;
   const g = c.getContext("2d"); g.fillStyle = back; g.fillRect(0, 0, 1024, 96); g.fillStyle = ink; g.font = "600 62px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, 512, 52, 940);
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
 
-/** Walls with real rows of bricks. The pattern keeps its size on every wall. */
-function brickwork(scene) {
+/** Walls with real rows of bricks. The pattern keeps its size on every wall. `plain` gives painted walls instead. */
+export function brickwork(scene, { plain, tint: shade = "#ffffff" } = {}) {
   const c = document.createElement("canvas"); c.width = c.height = 128;
   const g = c.getContext("2d"); g.fillStyle = "#c9a08d"; g.fillRect(0, 0, 128, 128);
   for (let y = 0; y < 8; y++) for (let x = -1; x < 4; x++) { g.fillStyle = ["#a4523d", "#9a4a37", "#ad5b45", "#8f4433"][(x * 3 + y * 5 + 8) % 4]; g.fillRect(x * 32 + (y % 2) * 16 + 1, y * 16 + 1, 30, 14); }
   const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.wrapS = map.wrapT = RepeatWrapping; map.anisotropy = 8;
-  const material = new MeshLambertMaterial({ map });
+  const material = new MeshLambertMaterial(plain ? { color: plain } : { map, color: shade });
   return (x, y, z, w, h, d, turn = 0, drop = 0) => { // drop: how much lower the top is at the +x end
     const shape = new BoxGeometry(w, h, d), uv = shape.attributes.uv;
     for (let i = 0; i < 24; i++) { const side = Math.floor(i / 4); uv.setXY(i, (uv.getX(i) * (side < 2 ? d : w)) / 1.7, (uv.getY(i) * (side === 2 || side === 3 ? d : h)) / 1.7); }
@@ -98,7 +99,7 @@ function brickwork(scene) {
 }
 const BOOKS = ["#b3392c", "#1f5e7c", "#d79a2b", "#2f6b4a", "#e6d8b8", "#5b3a66", "#c8612f", "#27384f"];
 /** The way in: a tall brick portal, a glass front, two doors that open, and a hall full of books. */
-function gate(scene, night, box, lit, wall, z0) {
+export function gate(scene, night, box, lit, wall, z0) {
   const FRAME = "#15191c", STEEL = "#b9c0c4", y0 = 0.36, H = 3.05, half = 1.4;
   for (const s of [-1, 1]) wall(s * 1.98, 0, z0 + 1.55, 1.16, 6.1, 2.7);
   wall(0, 5.5, z0 + 1.55, 2.8, 0.6, 2.7);
@@ -164,14 +165,18 @@ export function library(scene, night, box, glass, lit, egg, z0) {
   const name = new Mesh(new PlaneGeometry(9.6, 0.95), new MeshBasicMaterial({ map: sign("JUNAID ZAIDI LIBRARY"), color: night ? "#d8c6b0" : "#ffffff" }));
   name.position.set(0, 7.62, z0 + 0.48); scene.add(name);
   const doors = gate(scene, night, box, lit, wall, z0);
-  // The clock shows the real time in Islamabad
+  const clock = clockFace(scene, 0, 9.5, z0 + 0.46);
+  return (open, dt) => { doors(open, dt); clock(); };
+}
+/** A clock that shows the real time in Islamabad. */
+export function clockFace(scene, x, y, z, size = 1) {
   const clock = new Group(), ink = new MeshBasicMaterial({ color: "#0d1b24" }), white = new MeshBasicMaterial({ color: "#ffffff" });
   clock.add(new Mesh(new BoxGeometry(2, 2, 0.14), ink));
   for (let i = 0; i < 12; i++) { const m = new Mesh(new BoxGeometry(0.07, i % 3 ? 0.17 : 0.3, 0.04), white), q = (i * Math.PI) / 6; m.position.set(Math.sin(q) * 0.8, Math.cos(q) * 0.8, 0.1); m.rotation.z = -q; clock.add(m); }
   const hand = (w, l, z) => { const p = new Group(), m = new Mesh(new BoxGeometry(w, l, 0.04), white); m.position.set(0, l / 2 - 0.08, z); p.add(m); clock.add(p); return p; };
   const hours = hand(0.13, 0.52, 0.13), minutes = hand(0.08, 0.76, 0.17);
-  clock.position.set(0, 9.5, z0 + 0.46); scene.add(clock);
-  return (open, dt) => { doors(open, dt); const h = hourNow(); hours.rotation.z = -((h % 12) / 12) * Math.PI * 2; minutes.rotation.z = -(h % 1) * Math.PI * 2; };
+  clock.position.set(x, y, z); clock.scale.setScalar(size); scene.add(clock);
+  return () => { const h = hourNow(); hours.rotation.z = -((h % 12) / 12) * Math.PI * 2; minutes.rotation.z = -(h % 1) * Math.PI * 2; };
 }
 
 /** One big chocolate chip cookie. */
@@ -182,8 +187,8 @@ function cookie(size) {
   return g;
 }
 /** The Student Service Center, front to the west: two tall brick fins, glass between them, a long wing with a balcony roof, and the cafe under the canopy. */
-function ssc(scene, box, glass, lit, night, egg, pine, z0) {
-  const wall = brickwork(scene), SAND = "#f2d8ab", DARK = "#26231f", WOOD = "#8a5a36", pane = night ? "#ffd98f" : "#3a5866", win = night ? lit : glass;
+function ssc(scene, box, glass, lit, night, egg, pine, z0, S, own) {
+  const wall = own ?? brickwork(scene), SAND = S ? S.second ?? (S.brick ? "#ead0a8" : S.plain) : "#f2d8ab", DARK = "#26231f", WOOD = "#8a5a36", pane = night ? "#ffd98f" : S?.glass ?? "#3a5866", win = night ? lit : glass;
   box.add(19, 0.05, z0 + 44, 9.6, 0.13, 27, PAVE);
   for (const z of [38, 44.2]) wall(25.2, 0, z0 + z, 7.4, 11.8, 0.9, 0, 2.8);
   // The glass tower between the fins
@@ -193,7 +198,7 @@ function ssc(scene, box, glass, lit, night, egg, pine, z0) {
   box.add(30, 0, z0 + 50.4, 11.6, 6.6, 11.6, SAND).add(29.4, 6.6, z0 + 50.8, 13.4, 1.15, 13, SAND).add(29.2, 3.2, z0 + 50.6, 12.4, 0.5, 12.2, "#dcc193");
   for (let i = 0; i < 4; i++) for (const y of [0.7, 4]) { const z = z0 + 46 + i * 2.7; win.add(24.14, y, z, 0.14, 2.1, 2.2, pane); for (const k of [-0.55, 0.55]) box.add(24.05, y, z + k, 0.06, 2.1, 0.07, DARK); box.add(24.05, y + 1.4, z, 0.06, 0.07, 2.2, DARK); }
   for (const z of [47.35, 52.75]) wall(24, 0, z0 + z, 0.5, 3.2, 0.5);
-  const name = new Mesh(new PlaneGeometry(11.4, 1.07), new MeshBasicMaterial({ map: sign("STUDENT SERVICE CENTER", "#e6cfa3", "#8a5b06"), color: night ? "#d8c6b0" : "#ffffff" })); name.position.set(22.68, 7.17, z0 + 50.9); name.rotation.y = -Math.PI / 2; scene.add(name);
+  const name = new Mesh(new PlaneGeometry(11.4, 1.07), new MeshBasicMaterial({ map: sign(S ? "STUDENT CAFE" : "STUDENT SERVICE CENTER", "#e6cfa3", "#8a5b06"), color: night ? "#d8c6b0" : "#ffffff" })); name.position.set(22.68, 7.17, z0 + 50.9); name.rotation.y = -Math.PI / 2; scene.add(name);
   // The low brick part on the left with its balcony
   wall(30, 0, z0 + 34.4, 11.4, 7.4, 6.4); box.add(29.6, 7.4, z0 + 34.4, 12.4, 0.5, 6.6, SAND).add(23.6, 3.3, z0 + 34.2, 1.6, 0.3, 5, SAND);
   for (const y of [0.8, 4]) { win.add(24.26, y, z0 + 34.2, 0.14, 2, 4, pane); for (const k of [-1, 0, 1]) box.add(24.17, y, z0 + 34.2 + k, 0.06, 2, 0.07, DARK); }
@@ -223,7 +228,8 @@ function ssc(scene, box, glass, lit, night, egg, pine, z0) {
 
 // The three academic blocks: a cream part and a brick part each. The numbers are height and length.
 const BLOCKS = [[[13, 12], [11, 6]], [[12.5, 12], [10.5, 9]], [[12.5, 13], [11, 8]]], GAP = 2.4;
-function campus(scene, box, glass, lit, night, egg, green, pine, z0) {
+function campus(scene, box, glass, lit, night, egg, green, pine, z0, K) {
+  const S = K?.S, LAWN = S?.lawn ?? "#7ba23f", PAVE = S?.pave ?? "#c08f80", BRICK2 = S?.dark ?? "#87402f", BENCH = S?.bench ?? "#d7bb3c";
   const zones = {}, doors = {}, trees = [];
   box.add(0, 0.02, z0 + 38, 78, 0.1, 82, LAWN).add(-15, 0.05, z0 + 42, 4.5, 0.12, 74, PAVE).add(0, 0.05, z0 + 9, 64, 0.12, 4, PAVE).add(0, 0.05, z0 + 80, 90, 0.12, 9, PAVE);
   box.add(-7, 0.06, z0 + 24, 2, 0.12, 34, "#cdbfae", 0.5).add(8, 0.06, z0 + 24, 2, 0.12, 34, "#cdbfae", -0.45);
@@ -232,7 +238,7 @@ function campus(scene, box, glass, lit, night, egg, green, pine, z0) {
     if (kind === "c") {
       const all = len + BLOCKS[b][1][1];
       zones[`b${b + 1}`] = new Box3(new Vector3(-36.6, 0, z - all), new Vector3(-19.4, h + 1.2, z));
-      const board = new Mesh(new PlaneGeometry(9.4, 0.9), new MeshBasicMaterial({ map: sign(`ACADEMIC BLOCK ${b + 1}`), color: night ? "#e8d6bf" : "#ffffff" }));
+      const board = new Mesh(new PlaneGeometry(9.4, 0.9), new MeshBasicMaterial({ map: sign(S ? ["ENGINEERING BLOCK", "COMPUTING BLOCK", "SCIENCE AND BUSINESS"][b] : `ACADEMIC BLOCK ${b + 1}`), color: night ? "#e8d6bf" : "#ffffff" }));
       board.position.set(-20.2, h + 0.95, z - len / 2); board.rotation.y = Math.PI / 2; scene.add(board);
       const dz = z - len / 2; // the way in, with a light in the hall
       doors[`b${b + 1}`] = { x: -16.9, z: dz - z0, inX: -20.4, inZ: dz - z0 };
@@ -241,6 +247,7 @@ function campus(scene, box, glass, lit, night, egg, green, pine, z0) {
       for (const e of [-1, 1]) box.add(-17.5, 0, dz + e * 1.9, 0.24, 3.5, 0.24, STONE);
     }
     const m = z - len / 2, x = -29 + (kind === "c" ? 1.5 : 0), face = x + 7, floors = Math.round(h / 2.9);
+    if (S) { mass(K, kind, face, m, Math.PI / 2, len, 14, h); if (n === 0) mass(K, kind, x, z, 0, 13.6, 0, h, true); return z - len - (kind === "b" ? GAP : 0); }
     box.add(x, 0, m, 14, h, len, kind === "c" ? CREAM : BRICK).add(x, 0, m, 14.2, 2.9, len + 0.1, BRICK2).add(x, h, m, 14.4, 0.4, len + 0.2, kind === "c" ? "#c9a172" : BRICK2);
     for (let f = 0; f < floors; f++) {
       const y = 0.9 + f * 2.85;
@@ -251,7 +258,7 @@ function campus(scene, box, glass, lit, night, egg, green, pine, z0) {
     for (let k = 0; k < Math.floor(len / 3); k++) box.add(x, h + 0.9, z - 2 - k * 3, 9, 0.14, 2.4, "#27394a", 0, 0.32); // solar panels
     return z - len - (kind === "b" ? GAP : 0);
   }, z0 + 78);
-  [[31, 16, 12, 8, 15]].forEach(([x, z, w, h, d]) => {
+  if (S) mass(K, "b", 25, z0 + 16, -Math.PI / 2, 15, 12, 8); else [[31, 16, 12, 8, 15]].forEach(([x, z, w, h, d]) => {
     box.add(x, 0, z0 + z, w, h, d, BRICK).add(x, h, z0 + z, w + 0.3, 0.35, d + 0.3, STONE);
     for (let f = 0; f < 3; f++) for (let k = 0; k < Math.floor(d / 2.4); k++) windows(glass, lit, night, x - w / 2 - 0.05, 0.9 + f * 2.6, z0 + z - d / 2 + 1.5 + k * 2.4, 0.16, 1.4, 1.2, 0);
   });
@@ -259,11 +266,17 @@ function campus(scene, box, glass, lit, night, egg, green, pine, z0) {
   for (let i = 0; i < 26; i++) if (!ways.some((q) => Math.abs(q.z - 14 - i * 2.5) < 3)) egg.add(-11.4, 0, z0 + 14 + i * 2.5, 1.5, 1.9, 1.5, LEAF[i % 3]);
   for (let i = 0; i < 12; i++) egg.add(-10 + i * 2.1, 0, z0 + 73, 1.6, 2, 1.6, LEAF[(i + 1) % 3]);
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box.add(s * (6.6 + i * 3.4), 0.1, z0 + 6.2, 3, 0.7, 0.9, LEAF[1]); // hedges
-  for (const [x, z, t] of [[-3, 30, 0.2], [5, 42, -0.3], [12, 26, 1]]) box.add(x, 0.5, z0 + z, 2.6, 0.14, 0.7, "#d7bb3c", t).add(x, 0.8, z0 + z - 0.35, 2.6, 0.6, 0.1, "#d7bb3c", t);
+  for (const [x, z, t] of [[-3, 30, 0.2], [5, 42, -0.3], [12, 26, 1]]) box.add(x, 0.5, z0 + z, 2.6, 0.14, 0.7, BENCH, t).add(x, 0.8, z0 + z - 0.35, 2.6, 0.6, 0.1, BENCH, t);
+  if (S) { // flower beds: along the library, beside the long path and around the paper box
+    const bloom = (x, z, i) => egg.add(x, 0.12, z0 + z, 0.62, 0.55, 0.62, "#4f7f36").add(x, 0.5, z0 + z, 0.4, 0.34, 0.4, S.flowers[(i >> 1) % 3]);
+    for (const s of [-1, 1]) for (let i = 0; i < 24; i++) bloom(s * (6 + i * 0.6), 7.2 + (i % 2) * 0.45, i);
+    for (let i = 0; i < 78; i++) if (!ways.some((q) => Math.abs(q.z - 13 - i * 0.8) < 3)) bloom(-10.2 + (i % 2) * 0.45, 13 + i * 0.8, i);
+    for (let i = 0; i < 20; i++) if (i < 8 || i > 12) bloom(3 + Math.sin(i * 0.314 + 0.15) * 3.1, 52 - Math.cos(i * 0.314 + 0.15) * 3.1, i);
+  }
   for (const [x, z, s] of [[-6, 50, 1.25], [14, 56, 1.1], [16.5, 28, 1.1], [-17.6, 12, 0.8], [17, 12, 0.85], [20, 66, 1], [2, 62, 0.8], [-18.6, 34, 0.7], [22, 24, 1], [-18.6, 58, 0.75]]) { green(x, z0 + z, s, rnd() < 0.5); trees.push([x, z, 0.5 + 0.5 * s]); }
   // The paper box on the lawn
   box.add(3, 0, z0 + 52, 4.4, 0.25, 4.4, PAVE).add(3, 0.25, z0 + 52, 2.6, 3.2, 2.2, "#d13512").add(3, 3.45, z0 + 52, 3, 0.35, 2.6, "#10202e").add(3, 2.5, z0 + 53.12, 1.9, 0.22, 0.1, "#10202e");
-  const { tables, big } = ssc(scene, box, glass, lit, night, egg, pine, z0); tables.forEach(([x, z]) => trees.push([x, z, 1])); trees.push([19.9, 37.9, 1.1]);
+  const { tables, big } = ssc(scene, box, glass, lit, night, egg, pine, z0, S, K?.wall); tables.forEach(([x, z]) => trees.push([x, z, 1])); trees.push([19.9, 37.9, 1.1]);
   zones.cafe = new Box3(new Vector3(21.4, 0, z0 + 31), new Vector3(36.6, 11.9, z0 + 57.4));
   doors.cafe = { x: 19.2, z: 42.4 };
   zones.library = new Box3(new Vector3(-25, 0, z0 - 13), new Vector3(25, 12.6, z0 + 3.5));
@@ -290,7 +303,7 @@ const turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 /** Draws into the canvas. Without `campus`, go(0) is the mosque and go(1) the library.
  *  With `campus` = { labels, onPick, onEnter, onLeave, onWalk, onMove, onJump, inset }, the visitor walks a student around and picks a building.
  *  With `front`, a function that tells how much of the view a form covers, it shows the front of the library. */
-export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
+export function startIslamabad(canvas, { calm, campus: ask, front: cover, place }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   seed = 7;
   const hour = hourNow(), night = hour < 5.7 || hour >= 18.6, sky = skyAt(hour), scene = new Scene(), camera = new PerspectiveCamera(45, 1, 0.5, 900), Z = 148;
@@ -313,14 +326,16 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
   const paint = () => new MeshLambertMaterial(), cube = new BoxGeometry(1, 1, 1), ball = new IcosahedronGeometry(0.5, 1);
   const box = new Pile(cube, paint()), glass = new Pile(cube, paint()), lit = new Pile(cube, new MeshBasicMaterial()), crown = new Pile(ball, new MeshLambertMaterial({ flatShading: true })), egg = new Pile(new SphereGeometry(0.5, 10, 8), paint()), pine = new Pile(new ConeGeometry(0.5, 1, 7), new MeshLambertMaterial({ flatShading: true }));
   const green = (x, z, s, isPine) => {
+    if (S) { const q = rnd(); if (q < S.palms * 0.6) return palm(K, x, z, s * 1.05); isPine = q < (S.pines ?? 0); }
     const c = LEAF[Math.floor(rnd(0, 4))];
     box.add(x, 0, z, 0.35 * s, 3 * s, 0.35 * s, "#6a4b35");
     if (isPine) for (let i = 0; i < 3; i++) pine.add(x, (1.8 + i * 1.7) * s, z, (4.4 - i * 1.1) * s, 3 * s, (4.4 - i * 1.1) * s, c);
     else { crown.add(x, 2 * s, z, 4.2 * s, 3.8 * s, 4.2 * s, c, rnd(0, 3)); crown.add(x + 1.1 * s, 2.6 * s, z + 0.6 * s, 2.8 * s, 2.6 * s, 2.8 * s, LEAF[1], rnd(0, 3)); }
   };
-  mosque(scene, night, box, lit);
-  const tick = library(scene, night, box, glass, lit, egg, Z);
-  const { zones, doors, trees, big } = campus(scene, box, glass, lit, night, egg, green, pine, Z);
+  const S = STYLES[place], K = S && Object.assign(kit(scene, night, S, { box, glass, lit, egg, crown, pine }), { name: place }); // another campus than Islamabad
+  if (S) backdrop(K, rnd); else mosque(scene, night, box, lit);
+  const tick = S ? hallOf(K, Z) : library(scene, night, box, glass, lit, egg, Z);
+  const { zones, doors, trees, big } = campus(scene, box, glass, lit, night, egg, green, pine, Z, K);
 
   // Between them: a green city with one long avenue
   box.add(27, 0.02, 92, 7, 0.08, 118, "#59616a").add(27, 0.07, 92, 0.3, 0.06, 118, "#e8d9a0");
@@ -332,16 +347,16 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
   for (let i = 0; i < 90; i++) { const s = i % 2 ? 1 : -1; green(s * rnd(30, 100), rnd(-26, 40), rnd(0.7, 1.4), rnd() < 0.5); }
   for (let i = 0; i < 70; i++) { const s = i % 2 ? 1 : -1; green(s * rnd(42, 120), rnd(136, 232), rnd(0.7, 1.3), rnd() < 0.4); }
 
-  const land = new Mesh(new PlaneGeometry(1400, 1400), new MeshLambertMaterial({ color: "#6f8f4c" })); land.rotation.x = -Math.PI / 2; land.position.y = -0.03; land.receiveShadow = true; scene.add(land);
-  const hills = new PlaneGeometry(760, 190, 110, 30), p = hills.attributes.position, shade = [], low = new Color("#5d8048"), high = new Color("#39604a"); hills.rotateX(-Math.PI / 2);
+  const land = new Mesh(new PlaneGeometry(1400, 1400), new MeshLambertMaterial({ color: S?.lawn ?? "#6f8f4c" })); land.rotation.x = -Math.PI / 2; land.position.y = -0.03; land.receiveShadow = true; scene.add(land);
+  const hills = new PlaneGeometry(760, 190, 110, 30), p = hills.attributes.position, shade = [], low = new Color(S?.hill?.[0] ?? "#5d8048"), high = new Color(S?.hill?.[1] ?? "#39604a"); hills.rotateX(-Math.PI / 2);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), back = (95 - p.getZ(i)) / 190, ridge = 0.5 + 0.28 * Math.sin(x / 47 + 1.4) + 0.17 * Math.sin(x / 19 + back * 7) + 0.12 * Math.sin(x / 8.3 + back * 15);
-    const y = Math.pow(Math.min(1, back * 1.7), 1.35) * (22 + 46 * ridge) * (back > 0.8 ? 1 - (back - 0.8) * 1.4 : 1); p.setY(i, y - 0.3); tint.copy(low).lerp(high, Math.min(1, y / 45)).toArray(shade, i * 3);
+    const y = Math.pow(Math.min(1, back * 1.7), 1.35) * (22 + 46 * ridge) * (back > 0.8 ? 1 - (back - 0.8) * 1.4 : 1); p.setY(i, y * (S?.hills ?? 1) - 0.3); tint.copy(low).lerp(high, Math.min(1, y / 45)).toArray(shade, i * 3);
   }
   hills.setAttribute("color", new Float32BufferAttribute(shade, 3)); hills.computeVertexNormals();
-  const range = new Mesh(hills, new MeshLambertMaterial({ vertexColors: true, flatShading: true })); range.position.z = -122; scene.add(range);
+  const range = new Mesh(hills, new MeshLambertMaterial({ vertexColors: true, flatShading: true })); range.position.z = -122 + (S?.near ?? 0); if (!S || S.hills) scene.add(range);
   if (night) { const s = []; for (let i = 0; i < 420; i++) { const q = rnd(-1.3, 1.3), up = rnd(0.16, 1.1); s.push(Math.sin(q) * 780 * Math.cos(up), Math.sin(up) * 780, -Math.cos(q) * 780 * Math.cos(up) + 60); } const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(s, 3)); scene.add(new Points(g, new PointsMaterial({ color: "#ffffff", size: 1.7, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 }))); }
-  box.build(scene); glass.build(scene, false); lit.build(scene, false); crown.build(scene); egg.build(scene); pine.build(scene);
+  box.build(scene); glass.build(scene, false); lit.build(scene, false); crown.build(scene); egg.build(scene); pine.build(scene); K?.build(true);
 
   // Things that move: cars on the avenue, students on the paths, birds over the mosque
   const cars = new Pile(cube, night ? new MeshBasicMaterial() : paint()), folk = new Pile(new CylinderGeometry(0.5, 0.36, 1, 6), paint()), heads = new Pile(ball, paint()), birds = new Pile(new ConeGeometry(0.5, 1, 3), new MeshBasicMaterial({ color: night ? "#c9d6e6" : "#2b3a44" }));
@@ -356,7 +371,7 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
       const s = i % 2 ? 1 : -1, go = (((i * 11.7 + s * t * (0.9 + (i % 4) * 0.12)) % 66) + 66) % 66, across = i % 5 === 0, x = across ? go - 30 : -15 + ((i * 1.7) % 3.4) - 1.7, z = across ? Z + 8 + (i % 3) : Z + 12 + go, y = Math.abs(Math.sin(t * 5 + i)) * 0.06;
       put(M[1], i, x, 0.75 + y, z, 0.62, 1.15, 0.45); put(M[2], i, x, 1.58 + y, z, 0.46, 0.5, 0.46);
     }
-    for (let i = 0; i < 18; i++) { const q = t * 0.22 + i * 0.19 + (i % 3) * 0.05, r = 23 + (i % 4) * 2.4; put(M[3], i, Math.cos(q) * r, 21 + Math.sin(t * 0.7 + i) * 1.4 + (i % 5), Math.sin(q) * r, 0.9 + Math.abs(Math.sin(t * 7 + i)) * 0.9, 0.14, 0.45, -q, Math.sin(t * 7 + i) * 0.35); }
+    for (let i = 0; i < 18; i++) { const q = t * 0.22 + i * 0.19 + (i % 3) * 0.05, r = 23 + (i % 4) * 2.4; put(M[3], i, Math.cos(q) * r, (S ? 27 : 21) + Math.sin(t * 0.7 + i) * 1.4 + (i % 5), (S ? Z + 30 : 0) + Math.sin(q) * r, 0.9 + Math.abs(Math.sin(t * 7 + i)) * 0.9, 0.14, 0.45, -q, Math.sin(t * 7 + i) * 0.35); }
     for (const m of M) m.instanceMatrix.needsUpdate = true;
   }
 
@@ -610,6 +625,7 @@ export function startIslamabad(canvas, { calm, campus: ask, front: cover }) {
       seen = false; run(); watch.disconnect(); view.disconnect(); document.removeEventListener("visibilitychange", run); removeEventListener("pointermove", point);
       scene.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); if (o.isInstancedMesh) o.dispose(); });
       scene.background.dispose(); sun.shadow.dispose(); renderer.dispose();
+      setTimeout(() => { if (!canvas.isConnected) renderer.forceContextLoss(); }); // changing the campus often must not fill the graphics card
     },
   };
 }

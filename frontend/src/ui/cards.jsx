@@ -108,7 +108,7 @@ export const PaperRow = ({ paper: p, i, action }) => (
         <span className={`rounded-full px-3 py-0.5 text-[.82rem] font-semibold ${p.type === "Final" ? "bg-ink text-bg" : p.type === "Mid" ? "bg-sun text-[#10202e]" : "bg-soft"}`}>{p.type === "Mid" ? "Midterm" : p.type}</span>
       </div>
       <h3 className="mt-2.5 text-base">{p.subject}</h3>
-      <p className="mt-1.5 text-sm text-mute">{[p.year, p.semester, p.teacher].filter(Boolean).join(" · ")}</p>
+      <p className="mt-1.5 text-sm text-mute">{[p.year, p.semester, p.campus && `${p.campus} campus`, p.teacher].filter(Boolean).join(" · ")}</p>
       {p.by && <p className="mt-1 text-sm text-mute">Shared by {p.by}{p.at && `, ${date(p.at)}`}</p>}
       <div className="mt-auto flex gap-2 pt-4">{p.file ? <a href={p.file} target="_blank" rel="noopener" className="btn btn-soft flex-1">Open PDF</a> : <span className="flex-1 text-sm text-mute">No file</span>}{action}</div>
     </div>

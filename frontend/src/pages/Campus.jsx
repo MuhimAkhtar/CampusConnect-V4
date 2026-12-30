@@ -2,9 +2,9 @@ import { ArrowUp, ChevronDown, Cookie, FileText, Footprints, Map as MapIcon, Rot
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { bakery, COOKIES, PLACES, placeOf } from "../lib/campus";
+import { bakery, COOKIES, placeOf, placesOf } from "../lib/campus";
 import { hourNow, plural } from "../lib/format";
-import { toCourses } from "../lib/search";
+import { atCampus, CAMPUSES, courseUrl, toCourses } from "../lib/search";
 import { play } from "../lib/sound";
 import { useStore } from "../lib/store";
 import { skyAt } from "../ui/Horizon";
@@ -15,12 +15,56 @@ const KIND = { Mid: "Midterm", Final: "Final", Quiz: "Quiz" };
 
 export const KID = "پڑھاکو بچہ";
 
+/** Waits with the 3D code until the page stands. After the first scene the next one starts at once. */
+let awake = false;
+function useNear(box) {
+  const [near, setNear] = useState(awake);
+  useEffect(() => {
+    if (awake) return;
+    const eye = new IntersectionObserver(([e]) => { if (e.isIntersecting) { awake = true; setNear(true); eye.disconnect(); } }, { rootMargin: "500px" });
+    const wake = ["scroll", "pointerdown", "pointermove"], start = () => { clearTimeout(timer); wake.forEach((k) => removeEventListener(k, start)); if (box.current) eye.observe(box.current); };
+    const timer = setTimeout(start, 1800);
+    wake.forEach((k) => addEventListener(k, start, { passive: true }));
+    return () => { clearTimeout(timer); wake.forEach((k) => removeEventListener(k, start)); eye.disconnect(); };
+  }, []);
+  return near;
+}
+
+/** All campuses in one 3D picture. Choosing one opens its own model. */
+export function World({ papers, ready, onPick }) {
+  const calm = useReducedMotion(), box = useRef(), canvas = useRef(), scene = useRef(), labels = useRef({}), near = useNear(box), [drawn, setDrawn] = useState(false), [ok, setOk] = useState(true);
+  const pick = useRef(onPick); pick.current = onPick;
+  useEffect(() => {
+    if (!near) return;
+    if (navigator.connection?.saveData) return setOk(false);
+    let gone = false; const el = canvas.current, lost = (e) => { e.preventDefault(); setOk(false); };
+    el.addEventListener("webglcontextlost", lost);
+    import("../ui/world").then(({ startWorld }) => { if (gone) return; scene.current = startWorld(el, { calm, labels: labels.current, onPick: (c) => pick.current(c) }); setDrawn(true); }).catch(() => !gone && setOk(false));
+    return () => { gone = true; el.removeEventListener("webglcontextlost", lost); scene.current?.stop(); scene.current = null; };
+  }, [near, calm]);
+  const open = (c) => { play("pop"); scene.current ? scene.current.pick(c) : onPick(c); }, sky = skyAt(hourNow());
+  return (
+    <section ref={box} aria-label="All COMSATS campuses" className="grid scroll-mt-20 gap-3">
+      {ok && <div className="relative h-[76svh] min-h-[30rem] overflow-hidden rounded-[1.8rem] md:max-h-[46rem]" style={{ background: `linear-gradient(${sky.top}, ${sky.low})` }}>
+        <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: drawn ? 1 : 0 }} transition={{ duration: 0.7 }}>
+          <canvas ref={canvas} className="block size-full touch-pan-y" role="img" aria-label="3D picture of the seven COMSATS campuses. Choose a campus with the buttons." />
+          {CAMPUSES.map((c) => <button key={c} type="button" data-quiet ref={(el) => { labels.current[c] = el; }} onClick={() => open(c)} onPointerEnter={(e) => e.pointerType === "mouse" && scene.current?.hover(c)} onPointerLeave={() => scene.current?.hover(null)} style={{ visibility: "hidden" }}
+            className="absolute top-0 left-0 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-bg px-3.5 text-sm font-bold whitespace-nowrap text-ink shadow-lift hover:bg-sun hover:text-[#1b1406] md:text-base">{c}{ready && <span className="font-semibold opacity-75">{atCampus(papers, c).length}</span>}</button>)}
+          <span ref={(el) => { labels.current.me = el; }} lang="ur" dir="rtl" style={{ visibility: "hidden" }} className="urdu pointer-events-none absolute top-0 left-0 rounded-2xl bg-sun px-3 text-base font-bold whitespace-nowrap text-[#1b1406] shadow-lift md:text-lg">{KID}</span>
+        </motion.div>
+        <p className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit max-w-[92%] rounded-2xl bg-ink px-4 py-2 text-center text-sm font-semibold text-bg">Choose a campus to walk in</p>
+      </div>}
+      {!ok && <ul className="grid grid-cols-2 gap-2 md:grid-cols-4">{CAMPUSES.map((c) => <li key={c}><button type="button" onClick={() => onPick(c)} className="card flex min-h-14 w-full items-center justify-between px-4 font-bold hover:bg-soft">{c}<span className="font-show">{ready ? atCampus(papers, c).length : ""}</span></button></li>)}</ul>}
+    </section>
+  );
+}
+
 /** The COMSATS campus in 3D. You walk Parhaku Bacha into a building to open its shelf. Every building holds papers, and the red box on the lawn takes new ones. */
-export function Campus({ papers, all, ready, reload, open, first }) {
-  const { user, toast } = useStore(), calm = useReducedMotion();
+export function Campus({ papers, all, ready, reload, open, first, where }) {
+  const { user, toast } = useStore(), calm = useReducedMotion(), PLACES = useMemo(() => placesOf(where), [where]);
   const box = useRef(), canvas = useRef(), scene = useRef(), labels = useRef({}), panel = useRef();
   const [place, setPlace] = useState(() => (PLACES.some((p) => p.id === first) ? first : null)), [course, setCourse] = useState(null), [file, setFile] = useState(null);
-  const [near, setNear] = useState(false), [drawn, setDrawn] = useState(false), [ok, setOk] = useState(true), [over, setOver] = useState(false), [map, setMap] = useState(false), [moved, setMoved] = useState(false);
+  const near = useNear(box), [drawn, setDrawn] = useState(false), [ok, setOk] = useState(true), [over, setOver] = useState(false), [map, setMap] = useState(false), [moved, setMoved] = useState(false);
   const courses = useMemo(() => toCourses(papers), [papers]);
   const counts = useMemo(() => { const n = { b1: 0, b2: 0, b3: 0, library: papers.length }; papers.forEach((p) => { n[placeOf(p.code)]++; }); return n; }, [papers]);
   const list = useMemo(() => (place === "library" ? [...courses].sort((a, b) => a.subject.localeCompare(b.subject)) : courses.filter((c) => placeOf(c.code) === place)), [courses, place]);
@@ -45,13 +89,6 @@ export function Campus({ papers, all, ready, reload, open, first }) {
     open.current = ok ? (c) => { go(placeOf(c.code), c.slug); box.current?.scrollIntoView({ behavior: calm ? "instant" : "smooth", block: "start" }); } : null;
     return () => { open.current = null; };
   }, [ok, calm, open]);
-  useEffect(() => { // the page comes first, then the 3D code
-    const eye = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); eye.disconnect(); } }, { rootMargin: "500px" });
-    const wake = ["scroll", "pointerdown", "pointermove"], start = () => { clearTimeout(timer); wake.forEach((k) => removeEventListener(k, start)); if (box.current) eye.observe(box.current); };
-    const timer = setTimeout(start, 1800);
-    wake.forEach((k) => addEventListener(k, start, { passive: true }));
-    return () => { clearTimeout(timer); wake.forEach((k) => removeEventListener(k, start)); eye.disconnect(); };
-  }, []);
   useEffect(() => {
     if (!near) return;
     if (navigator.connection?.saveData) return setOk(false);
@@ -60,7 +97,7 @@ export function Campus({ papers, all, ready, reload, open, first }) {
     el.addEventListener("webglcontextlost", lost);
     import("../ui/islamabad").then(({ startIslamabad }) => {
       if (gone) return;
-      scene.current = startIslamabad(el, { calm, campus: {
+      scene.current = startIslamabad(el, { calm, place: where, campus: {
         labels: labels.current, onPick: (id) => pick.current(id), onEnter: (id) => pick.current(id), onLeave: () => pick.current(null), onWalk: () => setMap(false), onMove: () => setMoved(true), onJump: () => { play("pop"); setMoved(true); }, onBite: () => play("crunch"),
         inset: () => { const q = panel.current, side = el.clientWidth >= 900; return !now.current.place || !q ? NONE : side ? { right: q.offsetWidth + 24, bottom: 0 } : { right: 0, bottom: q.offsetHeight + 8 }; },
       } });
@@ -85,9 +122,10 @@ export function Campus({ papers, all, ready, reload, open, first }) {
     const twin = all.concat(fresh).some((p) => p.uploader === user.id && p.slug === r.slug && p.type === f.type && String(p.year) === String(f.year));
     setFresh((o) => [...o, { id: r.id, slug: r.slug, type: f.type, year: Number(f.year), uploader: user.id, by: user.name }]);
     if (place === "cafe") { toast(twin ? "Thank you! You already have the cookies for this exam." : `Thank you! ${COOKIES} cookies for you.`); reload(); return; }
+    if (f.campus && f.campus !== where) { go(null); toast(`Thank you! Your paper is now at the ${f.campus} campus.`); reload(); return; } // its shelf is on another campus
     const home = placeOf(r.slug);
     scene.current?.send(home);
-    toast(twin ? "Thank you! Your paper is on its way to the shelf." : `Thank you! ${COOKIES} cookies wait for you at the SSC Cafe.`);
+    toast(twin ? "Thank you! Your paper is on its way to the shelf." : `Thank you! ${COOKIES} cookies wait for you at the ${PLACES.find((p) => p.id === "cafe").name}.`);
     await reload();
     setTimeout(() => go(home, r.slug), calm ? 0 : 1500);
   }
@@ -100,10 +138,10 @@ export function Campus({ papers, all, ready, reload, open, first }) {
           <div className="mb-3 flex items-start gap-2"><div className="min-w-0 flex-1"><h2 className="text-lg">{at.name}</h2><p className="text-sm text-mute">{at.about}</p></div>
             <button type="button" data-quiet aria-label="Close and walk on" onClick={() => go(null)} className="-mt-1 -mr-1 grid size-11 shrink-0 place-items-center rounded-full bg-bg hover:bg-soft"><X size={20} /></button></div>
           <div className="-mr-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2" tabIndex={0} role="region" aria-label={at.name}>
-            {place === "cafe" ? <Cafe user={user} jar={jar} earned={earned} bakers={bakers} eat={eat} onDone={shared} />
-              : place === "upload" ? (user ? <UploadForm start={file} onDone={shared} /> : <div className="grid gap-4 rounded-2xl bg-bg p-5"><p>Log in first, so students know who shared the paper.</p><Link to="/login" state={{ to: "/past-papers?place=upload" }} className="btn btn-hot">Log in to share</Link></div>)
-              : list.length ? <ul className="grid gap-2">{list.map((c) => <Shelf key={c.slug} course={c} open={course === c.slug} toggle={() => { play("key"); setCourse(course === c.slug ? null : c.slug); }} />)}</ul>
-                : <div className="rounded-2xl bg-bg p-5"><p className="font-semibold">{papers.length ? "Nothing on this shelf yet." : "No paper matches your search."}</p><button type="button" className="link mt-2" onClick={() => go("upload")}>Share one</button></div>}
+            {place === "cafe" ? <Cafe where={where} user={user} jar={jar} earned={earned} bakers={bakers} eat={eat} onDone={shared} />
+              : place === "upload" ? (user ? <UploadForm campus={where} start={file} onDone={shared} /> : <div className="grid gap-4 rounded-2xl bg-bg p-5"><p>Log in first, so students know who shared the paper.</p><Link to="/login" state={{ to: `/past-papers?campus=${where}&place=upload` }} className="btn btn-hot">Log in to share</Link></div>)
+              : list.length ? <ul className="grid gap-2">{list.map((c) => <Shelf key={c.slug} course={c} where={where} open={course === c.slug} toggle={() => { play("key"); setCourse(course === c.slug ? null : c.slug); }} />)}</ul>
+                : <div className="rounded-2xl bg-bg p-5"><p className="font-semibold">{papers.length ? "Nothing on this shelf yet." : atCampus(all, where).length ? "No paper matches your search." : "No papers from this campus yet."}</p><button type="button" className="link mt-2" onClick={() => go("upload")}>Share one</button></div>}
           </div>
         </motion.div>
       </AnimatePresence>
@@ -113,10 +151,10 @@ export function Campus({ papers, all, ready, reload, open, first }) {
     <section ref={box} aria-label="COMSATS campus" className="grid scroll-mt-20 gap-3">
       {ok && <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop} className="relative h-[76svh] min-h-[30rem] overflow-hidden rounded-[1.8rem] md:h-[84svh] md:max-h-[60rem]" style={{ background: `linear-gradient(${sky.top}, ${sky.low})` }}>
         <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: drawn ? 1 : 0 }} transition={{ duration: 0.7 }}>
-          <canvas ref={canvas} tabIndex={0} className="block size-full touch-pan-y -outline-offset-4" role="application" aria-label="3D COMSATS campus. Walk with the arrow keys or W A S D and jump with Space. Walk into a building to open its papers, or use the building buttons below." />
+          <canvas ref={canvas} tabIndex={0} className="block size-full touch-pan-y -outline-offset-4" role="application" aria-label={`3D COMSATS ${where} campus. Walk with the arrow keys or W A S D and jump with Space. Walk into a building to open its papers, or use the building buttons below.`} />
           {PLACES.map((p) => <button key={p.id} type="button" data-quiet tabIndex={-1} ref={(el) => { labels.current[p.id] = el; }} onClick={() => go(p.id)} aria-pressed={place === p.id} style={{ visibility: "hidden" }}
             className={`absolute top-0 left-0 inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-[.8rem] font-bold whitespace-nowrap shadow-lift md:text-sm ${place === p.id ? "bg-ink text-bg" : p.id === "upload" ? "bg-hot text-on-hot" : "bg-bg text-ink"}`}>
-            {p.id === "upload" ? <Upload size={15} /> : p.id === "cafe" ? <Cookie size={16} /> : null}<span className="max-md:hidden">{p.name}</span><span className="md:hidden">{p.name.replace("Academic ", "")}</span>{p.id in counts && ready && <span className="opacity-75">{counts[p.id]}</span>}</button>)}
+            {p.id === "upload" ? <Upload size={15} /> : p.id === "cafe" ? <Cookie size={16} /> : null}<span className="max-md:hidden">{p.name}</span><span className="md:hidden">{p.name.replace(/^Academic |^Student | Block$| and Business/, (m) => (m === " Block" && where === "Islamabad" ? m : ""))}</span>{p.id in counts && ready && <span className="opacity-75">{counts[p.id]}</span>}</button>)}
           <span ref={(el) => { labels.current.me = el; }} style={{ visibility: "hidden" }} className="pointer-events-none absolute top-0 left-0 grid justify-items-center gap-1.5">
             {place === "cafe" && <span className="w-44 rounded-2xl bg-bg px-3 py-2 text-center text-sm leading-snug font-bold text-ink shadow-lift">{jar ? "Cookies! Feed me, please" : "Upload a past paper to eat some cookies"}</span>}
             <span lang="ur" dir="rtl" className="urdu rounded-2xl bg-sun px-3.5 text-lg font-bold whitespace-nowrap text-[#1b1406] shadow-lift md:text-xl">{KID}</span></span>
@@ -140,10 +178,10 @@ export function Campus({ papers, all, ready, reload, open, first }) {
 }
 
 /** The cafe in the Student Service Center: share a paper, get cookies, feed Parhaku Bacha. */
-function Cafe({ user, jar, earned, bakers, eat, onDone }) {
+function Cafe({ where, user, jar, earned, bakers, eat, onDone }) {
   const [form, setForm] = useState(false), top = bakers.slice(0, 5), el = useRef();
   useEffect(() => { el.current?.closest("[role=region]")?.scrollTo({ top: 0 }); }, [form]); // the cookies are at the top
-  if (user && form) return <div ref={el} className="grid gap-3"><button type="button" className="link justify-self-start" onClick={() => setForm(false)}>Back to the cookies</button><UploadForm onDone={(r, f) => { setForm(false); onDone(r, f); }} /></div>;
+  if (user && form) return <div ref={el} className="grid gap-3"><button type="button" className="link justify-self-start" onClick={() => setForm(false)}>Back to the cookies</button><UploadForm campus={where} onDone={(r, f) => { setForm(false); onDone(r, f); }} /></div>;
   return (
     <div ref={el} className="grid gap-4">
       <div className="rounded-2xl bg-bg p-4">
@@ -152,7 +190,7 @@ function Cafe({ user, jar, earned, bakers, eat, onDone }) {
         <p className="mt-1 text-sm text-mute">Every new past paper earns {COOKIES} cookies.</p>
         <div className="mt-4 grid gap-2">
           {jar > 0 && <button type="button" data-quiet className="btn btn-hot" onClick={eat}><Cookie size={18} />Eat a cookie</button>}
-          {user ? <button type="button" className={`btn ${jar ? "btn-soft" : "btn-hot"}`} onClick={() => setForm(true)}><Upload size={18} />Share a paper</button> : <Link to="/login" state={{ to: "/past-papers?place=cafe" }} className="btn btn-hot">Log in to earn cookies</Link>}</div>
+          {user ? <button type="button" className={`btn ${jar ? "btn-soft" : "btn-hot"}`} onClick={() => setForm(true)}><Upload size={18} />Share a paper</button> : <Link to="/login" state={{ to: `/past-papers?campus=${where}&place=cafe` }} className="btn btn-hot">Log in to earn cookies</Link>}</div>
       </div>
       {top.length > 0 && <div className="rounded-2xl bg-bg p-4"><h3 className="mb-2 font-bold">Most cookies earned</h3><ol className="grid gap-1.5">{top.map((b, i) => <li key={b.id} className="flex items-center gap-3"><span className="w-4 text-mute">{i + 1}</span><span className="min-w-0 flex-1 truncate font-semibold">{b.id === user?.id ? "You" : b.name}</span><span className="flex items-center gap-1 font-bold">{b.cookies}<Cookie size={16} aria-label="cookies" /></span></li>)}</ol></div>}
     </div>
@@ -178,7 +216,7 @@ function Stick({ onMove, onJump }) {
   );
 }
 
-function Shelf({ course: c, open, toggle }) {
+function Shelf({ course: c, open, toggle, where }) {
   const row = useRef();
   useEffect(() => { // show an opened course without moving the page
     if (!open) return;
@@ -190,8 +228,8 @@ function Shelf({ course: c, open, toggle }) {
       <button type="button" data-quiet aria-expanded={open} onClick={toggle} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left"><span className="min-w-0 flex-1"><b className="block truncate">{c.subject}</b><span className="text-sm text-mute">{c.code}, {plural(c.papers.length, "paper")}</span></span><motion.span animate={{ rotate: open ? 180 : 0 }}><ChevronDown size={18} /></motion.span></button>
       <AnimatePresence initial={false}>
         {open && <motion.div initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} transition={{ duration: 0.2 }}><ul className="px-2 pb-2">
-          {[...c.papers].sort((a, b) => b.year - a.year).map((p) => <li key={p.id}><a href={p.file} target="_blank" rel="noopener" className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-1.5 hover:bg-soft"><FileText size={17} className="shrink-0 text-hot" /><span className="font-semibold">{KIND[p.type] ?? p.type} {p.year}</span><span className="ml-auto truncate text-sm text-mute">{p.teacher || p.semester}</span></a></li>)}
-          <li><Link to={`/past-papers/${c.slug}`} className="link ml-3 inline-flex min-h-10 items-center">Open the course page</Link></li></ul></motion.div>}
+          {[...c.papers].sort((a, b) => b.year - a.year).map((p) => <li key={p.id}><a href={p.file} target="_blank" rel="noopener" className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-1.5 hover:bg-soft"><FileText size={17} className="shrink-0 text-hot" /><span className="font-semibold">{KIND[p.type] ?? p.type} {p.year}</span><span className="ml-auto truncate text-sm text-mute">{[!where && p.campus, p.teacher || p.semester].filter(Boolean).join(", ")}</span></a></li>)}
+          <li><Link to={courseUrl(c.slug, where)} className="link ml-3 inline-flex min-h-10 items-center">Open the course page</Link></li></ul></motion.div>}
       </AnimatePresence>
     </li>
   );

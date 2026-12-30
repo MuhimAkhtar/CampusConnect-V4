@@ -209,6 +209,17 @@ class PapersAndPages(Base):
         with patch('helpers.os.makedirs'), patch('werkzeug.datastructures.FileStorage.save'):
             return c.post('/api/papers', data=data, headers=HEAD)
 
+    def test_campus(self):
+        c = self.user('Campus uploader')
+        self.assertEqual(self.upload(c, campus='Mars').status_code, 400)
+        self.upload(c, campus='Wah', teacher='Dr. Ali')
+        self.upload(c, teacher='Dr. Sana Khan, Lahore campus')
+        self.upload(c, teacher='Lahore campus')
+        self.upload(c, teacher='Dr. Wahab')
+        got = {(p['campus'], p['teacher']) for p in self.client().get('/api/papers').json['papers']}
+        self.assertEqual(got, {('Wah', 'Dr. Ali'), ('Lahore', 'Dr. Sana Khan'), ('Lahore', ''), ('', 'Dr. Wahab')})
+        self.assertIn('2025 Lahore campus', self.client().get('/past-papers/csc241').text)
+
     def test_upload_and_pages(self):
         c = self.user('Uploader')
         self.assertEqual(self.upload(c, b'<html>not a pdf').status_code, 400)

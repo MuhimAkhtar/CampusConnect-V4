@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bakery, PLACES, placeOf } from "../src/lib/campus.js";
 import { cgpa, course, gpa, gradeFor, merit, needed, percent } from "../src/lib/grades.js";
-import { distance, find, paperParts, score, toCourses } from "../src/lib/search.js";
+import { atCampus, campusTabs, courseUrl, distance, find, paperParts, score, toCourses } from "../src/lib/search.js";
 
 const P = (subject, code, type = "Mid", year = 2025, teacher = "") => ({ subject, code, slug: code.toLowerCase().replace(/\W/g, ""), type, year, teacher, semester: "" });
 const papers = [P("Object Oriented Programming", "CSC241"), P("OOP", "CSC241", "Final", 2024), P("Discrete Structure", "CSC102"), P("Database Systems", "CSC270", "Final", 2026, "Dr. Ahmed Khan"), P("Digital Logic Design", "EE241"), P("Islamic Studies", "HUM112")];
@@ -26,6 +26,14 @@ test("typing mistakes still work, nonsense does not", () => {
   assert.equal(names("").length, papers.length);
   assert.equal(score("(((", [["x", 1]]), 1);
   assert.equal(distance("abc", "abd"), 1);
+});
+test("campus tabs count every paper once", () => {
+  const list = [{ campus: "Lahore" }, { campus: "Lahore" }, { campus: "Islamabad" }, { campus: "" }];
+  assert.deepEqual(campusTabs(list).map(([v, , n]) => [v, n]), [["", 4], ["Islamabad", 1], ["Lahore", 2], ["unmarked", 1]]);
+  assert.equal(campusTabs(list, true).length, 9);
+  assert.equal(atCampus(list, "Lahore").length, 2);
+  assert.equal(atCampus(list, "").length, 4);
+  assert.equal(courseUrl("csc241", "Lahore"), "/past-papers/csc241?campus=Lahore");
 });
 test("papers group by course", () => assert.equal(toCourses(papers)[0].papers.length, 2));
 

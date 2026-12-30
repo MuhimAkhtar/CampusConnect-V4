@@ -26,7 +26,7 @@ PRIVATE = {'dashboard': 'Dashboard', 'rides': 'Rides', 'hostels': 'Hostels', 'ma
 
 def paper_list(papers):
     return '<ul>' + ''.join(
-        f'<li><a href="{escape(p["file"] or "#", True)}">{escape(p["subject"])} ({escape(p["code"])}) {escape(p["type"])} {escape(str(p["year"]))}</a></li>'
+        f'<li><a href="{escape(p["file"] or "#", True)}">{escape(p["subject"])} ({escape(p["code"])}) {escape(p["type"])} {escape(str(p["year"]))}{" " + escape(p["campus"]) + " campus" if p["campus"] else ""}</a></li>'
         for p in papers) + '</ul>'
 
 

@@ -53,12 +53,23 @@ export function score(query, parts) {
   return sum / words.length;
 }
 
-export const paperParts = (p) => [[p.subject, 1], [p.code, 0.98], [p.teacher, 0.7], [`${p.type}${p.type === "Mid" ? " midterm" : p.type === "Final" ? " terminal" : ""}`, 0.4], [p.year, 0.4], [p.semester, 0.4]];
+export const paperParts = (p) => [[p.subject, 1], [p.code, 0.98], [p.teacher, 0.7], [`${p.type}${p.type === "Mid" ? " midterm" : p.type === "Final" ? " terminal" : ""}`, 0.4], [p.year, 0.4], [p.semester, 0.4], [p.campus ? `${p.campus} campus` : "", 0.4]];
 
 export function find(list, query, parts) {
   if (!fold(query)) return list;
   return list.map((x, i) => [score(query, parts(x)), i, x]).filter((r) => r[0] > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map((r) => r[2]);
 }
+
+export const CAMPUSES = ["Islamabad", "Lahore", "Abbottabad", "Wah", "Attock", "Sahiwal", "Vehari"];
+export const UNMARKED = "unmarked";
+export const atCampus = (papers, campus) => (campus ? papers.filter((p) => (p.campus || UNMARKED) === campus) : papers);
+/** The tabs: all papers first, then the campuses, then the papers that name no campus. `every` keeps a campus without papers. */
+export function campusTabs(papers, every = false) {
+  const tabs = [...CAMPUSES, UNMARKED].map((c) => [c, atCampus(papers, c).length]).filter(([c, n]) => n || (every && c !== UNMARKED));
+  return [["", "Whole COMSATS papers", papers.length], ...tabs.map(([c, n]) => [c, c === UNMARKED ? "Campus not written" : c, n])];
+}
+/** The address of a course page that keeps the chosen campus. */
+export const courseUrl = (slug, campus) => `/past-papers/${slug}${campus ? `?campus=${campus}` : ""}`;
 
 /** Papers grouped by course, the biggest first. */
 export function toCourses(papers) {
