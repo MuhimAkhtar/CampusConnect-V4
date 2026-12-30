@@ -1,5 +1,6 @@
 """Every page address. Sends the React app with a ready title, description and text for search engines."""
 import json
+from collections import Counter
 from html import escape
 from pathlib import Path
 
@@ -59,31 +60,84 @@ def safe_papers():
         return []
 
 
+def facts(papers):
+    """The counts that search engines and AI assistants read. The React page shows the same sentences (frontend/src/lib/facts.js)."""
+    kinds, places = Counter(p['type'] for p in papers), Counter(p['campus'] for p in papers if p['campus'])
+    years = [int(p['year']) for p in papers if str(p['year']).isdigit()]
+    span = '' if not years else str(min(years)) if min(years) == max(years) else f'{min(years)} to {max(years)}'
+    named = [f'{kinds[k]:,} {word}' for k, word in (('Mid', 'midterms'), ('Final', 'finals'), ('Quiz', 'quizzes')) if kinds[k]]
+    codes = len({p['slug'] for p in papers if p['slug']})
+    where = ', '.join(f'{c} {n:,}' for c, n in places.most_common())
+    return {'total': len(papers), 'campuses': f'{len(places)} campus' + ('es' if len(places) != 1 else ''), 'codes': codes, 'span': span, 'kinds': ', '.join(named), 'where': where, 'faq': [
+        ('How many COMSATS past papers are on CampusConnect?', f'CampusConnect has {len(papers):,} COMSATS past papers for {codes:,} course codes: {", ".join(named)}. They are from {span}.'),
+        ('Which COMSATS campuses are covered?', f'Papers by campus: {where}.'),
+        ('Are the past papers free?', 'Yes. Every paper opens and downloads as a PDF for free, without an account.')]}
+
+
+def questions(faq):
+    return {'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': [
+        {'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': a}} for q, a in faq]}
+
+
 @bp.get('/')
 def home():
-    top = courses(safe_papers())[:24]
+    papers = safe_papers()
+    top, count = courses(papers)[:24], f'{len(papers):,} free' if papers else 'Free'
     links = ''.join(f'<li><a href="/past-papers/{s}">{escape(name)} ({escape(code)}) past papers</a></li>' for s, code, name, _ in top)
     faq = ''.join(f'<h3>{escape(q)}</h3><p>{escape(a)}</p>' for q, a in FAQ)
     return send(
         'CampusConnect: COMSATS Past Papers, Rides, Hostels & Student Hub',
-        'The student hub for COMSATS University Islamabad. Free past papers, GPA calculator, shared rides, hostels, marketplace, events and lost & found.',
+        f'The student hub for COMSATS University Islamabad. {count} past papers, GPA calculator, shared rides, hostels, marketplace, events and lost & found.',
         f'<h1>CampusConnect, the COMSATS student hub</h1><p><a href="/past-papers">COMSATS past papers</a> · <a href="/gpa-calculator">GPA calculator</a> · '
         f'<a href="/merit-calculator">Merit calculator</a> · <a href="/register">Join</a></p><h2>Past papers by course</h2><ul>{links}</ul><h2>Questions</h2>{faq}{MORE}',
         '/', [{'@context': 'https://schema.org', '@type': 'WebSite', 'name': 'CampusConnect', 'url': SITE + '/', 'potentialAction': {
             '@type': 'SearchAction', 'target': SITE + '/past-papers?q={search_term_string}', 'query-input': 'required name=search_term_string'}},
-            {'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': [
-                {'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': a}} for q, a in FAQ]}])
+            questions(FAQ)])
 
 
 @bp.get('/past-papers')
 def past_papers():
     papers = safe_papers()
     groups = ''.join(f'<li><a href="/past-papers/{s}">{escape(name)} ({escape(code)}): {len(g)} papers</a></li>' for s, code, name, g in courses(papers))
+    steps = crumbs(('Home', '/'), ('Past papers', '/past-papers'))
+    if not papers:
+        return send('COMSATS Past Papers (CUI) - CampusConnect', 'Free COMSATS University Islamabad (CUI) midterm, final and quiz papers in PDF, shared by students.',
+                    '<h1>COMSATS past papers</h1>', data=[steps])
+    f = facts(papers)
+    about = f"{f['total']:,} free COMSATS University (CUI) past papers in PDF: {f['kinds']}. {f['codes']:,} course codes, {f['campuses']}, {f['span']}. No login."
+    listing = {'@context': 'https://schema.org', '@type': 'CollectionPage', 'name': 'COMSATS past papers', 'description': about, 'url': SITE + '/past-papers',
+               'inLanguage': 'en', 'isAccessibleForFree': True, 'temporalCoverage': f['span'].replace(' to ', '/'), 'dateModified': (papers[0]['at'] or '')[:10] or None,
+               'about': {'@type': 'CollegeOrUniversity', 'name': 'COMSATS University Islamabad', 'alternateName': ['CUI', 'COMSATS']},
+               'audience': {'@type': 'EducationalAudience', 'educationalRole': 'student'},
+               'publisher': {'@type': 'Organization', 'name': 'CampusConnect', 'url': SITE + '/'},
+               'mainEntity': {'@type': 'ItemList', 'name': 'COMSATS past papers by course', 'numberOfItems': f['codes'], 'itemListElement': [
+                   {'@type': 'ListItem', 'position': i, 'name': f'{name} ({code}): {len(g)} past papers', 'url': f'{SITE}/past-papers/{s}'}
+                   for i, (s, code, name, g) in enumerate(courses(papers)[:100], 1)]}}
+    answers = ''.join(f'<h3>{escape(q)}</h3><p>{escape(a)}</p>' for q, a in f['faq'])
     return send(
-        'COMSATS Past Papers & CUI Islamabad Study Resources - CampusConnect',
-        'Download COMSATS University Islamabad (CUI) past exam papers, midterm and final term papers, quizzes, and course resources shared by students.',
-        f'<h1>COMSATS Past Papers & Study Resources</h1><p>{len(papers)} papers shared by students.</p><h2>Courses</h2><ul>{groups}</ul>'
-        f'<h2>Newest papers</h2>{paper_list(papers[:60])}', data=[crumbs(('Home', '/'), ('Past papers', '/past-papers'))])
+        f"COMSATS Past Papers: {f['total']:,} Free CUI Mids & Finals - CampusConnect", about,
+        f'<h1>COMSATS past papers</h1><p>{escape(about)}</p>{answers}<h2>Courses</h2><ul>{groups}</ul>'
+        f'<h2>Newest papers</h2>{paper_list(papers[:60])}', data=[steps, {k: v for k, v in listing.items() if v}, questions(f['faq'])])
+
+
+@bp.get('/llms.txt')
+def llms():
+    """A short plain guide for AI assistants. See llmstxt.org."""
+    try:
+        papers = all_papers()
+    except PyMongoError:
+        return Response('Please try again in a minute.', 503, {'Retry-After': '60'})
+    lines = ['# CampusConnect', '', '> Free past papers and student tools for COMSATS University Islamabad (CUI), Pakistan. Made by a COMSATS student, not an official university site.', '']
+    if papers:
+        f = facts(papers)
+        lines += ['## Past papers in numbers', '', f"- Total: {f['total']:,} past papers", f"- By exam: {f['kinds']}", f"- By campus: {f['where']}", f"- Course codes: {f['codes']:,}",
+                  f"- Years: {f['span']}", f"- Newest paper added: {(papers[0]['at'] or '')[:10]}", '- Cost: free, PDF, no account needed', '']
+    lines += ['## Main pages', '', f'- [All past papers]({SITE}/past-papers): search by subject, course code or teacher', f'- [GPA calculator]({SITE}/gpa-calculator): SGPA and CGPA',
+              f'- [Merit calculator]({SITE}/merit-calculator): admission aggregate', f'- [About]({SITE}/about)', f'- [Contact]({SITE}/contact)', '', '## Past papers by course', '']
+    lines += [f"- [{' '.join(name.split())} ({code})]({SITE}/past-papers/{s}): {len(g)} papers" for s, code, name, g in courses(papers)]
+    response = Response('\n'.join(lines) + '\n', content_type='text/plain; charset=utf-8')
+    response.headers['Cache-Control'] = 'public, max-age=0, s-maxage=3600'
+    return response
 
 
 @bp.get('/past-papers/upload')
@@ -104,11 +158,10 @@ def course(code):
     if not found:
         return send('Course not found - CampusConnect', 'No past papers for this course yet.', status=404, index=False)
     _, shown, name, papers = found
-    years = sorted({p['year'] for p in papers if p['year']})
-    span = f"{years[0]} to {years[-1]}" if len(years) > 1 else str(years[0]) if years else ''
+    f = facts(papers)
     return send(
         f'{name} ({shown}) Past Papers - COMSATS Islamabad | CampusConnect',
-        f'{len(papers)} free {name} ({shown}) past papers from COMSATS University Islamabad, {span}. Midterm, final and quiz papers in PDF.',
+        f'{len(papers)} free {name} ({shown}) past papers from COMSATS University Islamabad (CUI), {f["span"]}: {f["kinds"]}. Campuses: {f["where"]}. PDF, no login.',
         f'<p><a href="/past-papers">All past papers</a></p><h1>{escape(name)} ({escape(shown)}) past papers</h1>{paper_list(papers)}',
         data=[crumbs(('Home', '/'), ('Past papers', '/past-papers'), (f'{name} ({shown})', f'/past-papers/{code}')),
               {'@context': 'https://schema.org', '@type': 'ItemList', 'itemListElement': [

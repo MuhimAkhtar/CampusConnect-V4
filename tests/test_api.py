@@ -1,7 +1,9 @@
 """API tests on a throwaway local database:  python -m unittest discover tests"""
 import hashlib
 import io
+import json
 import os
+import re
 import sys
 import unittest
 from datetime import timedelta
@@ -237,6 +239,22 @@ class PapersAndPages(Base):
         pid = anyone.get('/api/papers').json['papers'][0]['id']
         self.assertEqual(self.user('Another').delete(f'/api/papers/{pid}', headers=HEAD).status_code, 403)
         self.assertEqual(c.delete(f'/api/papers/{pid}', headers=HEAD).status_code, 200)
+
+    def test_counts_for_search_engines_and_ai(self):
+        c = self.user('Counter')
+        self.assertEqual(self.client().get('/llms.txt').status_code, 200)
+        self.assertEqual(self.client().get('/past-papers').status_code, 200)
+        self.upload(c)
+        page, guide = self.client().get('/past-papers').text, self.client().get('/llms.txt')
+        n = len(self.client().get('/api/papers').json['papers'])
+        self.assertIn(f'<title>COMSATS Past Papers: {n:,} Free', page)
+        self.assertIn(f'has {n:,} COMSATS past papers for', page)
+        for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', page):
+            json.loads(block)
+        self.assertIn(f'- Total: {n:,} past papers', guide.text)
+        self.assertIn('text/plain', guide.headers['Content-Type'])
+        with patch('routes.pages.all_papers', side_effect=PyMongoError('away')):
+            self.assertEqual(self.client().get('/llms.txt').status_code, 503)
 
     def test_every_page(self):
         for url in ('/', '/past-papers', '/gpa-calculator', '/merit-calculator', '/login', '/register', '/robots.txt'):

@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "r
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { aiOn, rank } from "../lib/ai";
 import { forget, useLoad } from "../lib/api";
+import { facts } from "../lib/facts";
 import { plural } from "../lib/format";
 import { atCampus, CAMPUSES, campusTabs, courseUrl, find, fold, paperParts, toCourses } from "../lib/search";
 import { AiSwitch } from "../ui/AiSwitch";
@@ -51,6 +52,8 @@ export function Papers() {
     const t = setTimeout(() => rank(q, courses, (c) => c.subject).then((r) => { if (live) setNear(r.filter((x) => x.score > 0.3).slice(0, 6).map((x) => x.item)); }).catch(() => {}), 280);
     return () => { live = false; clearTimeout(t); };
   }, [q, ai, courses]);
+  const told = useMemo(() => (load.data?.papers.length ? facts(load.data.papers) : null), [load.data]);
+  useEffect(() => { if (told) document.title = told.title; }, [told]);
   const extra = near.filter((c) => !found.some((p) => p.slug === c.slug));
   return (
     <Page wide title="COMSATS past papers" sub="Search by subject, course code or teacher. Every paper is free." action={upload}>
@@ -71,6 +74,7 @@ export function Papers() {
           {found.length ? <Grid><AnimatePresence mode="popLayout">{found.slice(0, most).map((p, i) => <PaperRow key={p.id} paper={p} i={i % STEP} />)}</AnimatePresence></Grid>
             : <Empty title="No paper matches yet" to="/past-papers/upload" action="Share one">Try the course code, or turn on AI search. If you have this paper, share it.</Empty>}
           {found.length > most && <button className="btn btn-soft mx-auto mt-8 flex" onClick={() => setMost(most + STEP)}>Show more ({found.length - most})</button>}</section>
+        {told && <section className="mt-14 max-w-3xl"><h2 className="mb-5 text-xl">About these papers</h2><dl className="grid gap-5">{told.faq.map(([q, a]) => <div key={q}><dt className="font-semibold">{q}</dt><dd className="mt-1 text-mute">{a}</dd></div>)}</dl></section>}
       </>}</Loaded>
     </Page>
   );
