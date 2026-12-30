@@ -66,8 +66,7 @@ def index():
 @bp.post('')
 @login_required
 def upload():
-    # For a short time one account may share more, to add the collected papers. Everyone else keeps 30 an hour.
-    limit('paper', my_id(), 600 if str(my_id()) == '6a0b316b9759830a38a951b6' else 30, 3600)
+    limit('paper', my_id(), 30, 3600)
     doc = {'user_id': my_id(), 'subject': field('subject', max_len=100), 'course_code': field('code', 'Course code', 20).upper(),
            'exam_year': number('year', low=2000, high=now().year + 1, whole=True), 'exam_type': field('type', choices=TYPES),
            'semester': field('semester', max_len=20, required=False), 'instructor_name': field('teacher', 'Teacher', 80, required=False),
