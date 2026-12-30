@@ -12,14 +12,18 @@ TYPES = ('Mid', 'Final', 'Quiz')
 CAMPUSES = ('Islamabad', 'Lahore', 'Abbottabad', 'Wah', 'Attock', 'Sahiwal', 'Vehari')
 IN_TEACHER = re.compile(r',?\s*\b(' + '|'.join(CAMPUSES) + r') campus\b', re.I)
 
+# Shared without a campus, but the paper itself says Lahore
+SAYS_LAHORE = {'6b33bfff8d5c0e5b3e0eb5c3', '6b33bfe98d5c0e5b3e0eb5bf', '6b33bfd78d5c0e5b3e0eb5bd', '6b33bfd28d5c0e5b3e0eb5bc',
+               '6b33bfcb8d5c0e5b3e0eb5bb', '6b33bfc68d5c0e5b3e0eb5ba', '6b33bfac8d5c0e5b3e0eb5b6'}
+
 
 def campus_of(doc):
-    """(campus, teacher). Many papers carry the campus behind the teacher's name, such as "Dr. Ali, Lahore campus"."""
+    """(campus, teacher). Many papers carry the campus behind the teacher's name, such as "Dr. Ali, Lahore campus". Papers that name none belong to Islamabad."""
     teacher = str(doc.get('instructor_name') or '')
     found = IN_TEACHER.search(teacher)
     if found:
         teacher = IN_TEACHER.sub('', teacher).strip(' ,')
-    return doc.get('campus') or (found.group(1).capitalize() if found else ''), teacher
+    return doc.get('campus') or (found.group(1).capitalize() if found else 'Lahore' if str(doc.get('_id')) in SAYS_LAHORE else 'Islamabad'), teacher
 
 
 def slug(code):

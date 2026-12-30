@@ -217,7 +217,7 @@ class PapersAndPages(Base):
         self.upload(c, teacher='Lahore campus')
         self.upload(c, teacher='Dr. Wahab')
         got = {(p['campus'], p['teacher']) for p in self.client().get('/api/papers').json['papers']}
-        self.assertEqual(got, {('Wah', 'Dr. Ali'), ('Lahore', 'Dr. Sana Khan'), ('Lahore', ''), ('', 'Dr. Wahab')})
+        self.assertEqual(got, {('Wah', 'Dr. Ali'), ('Lahore', 'Dr. Sana Khan'), ('Lahore', ''), ('Islamabad', 'Dr. Wahab')})
         self.assertIn('2025 Lahore campus', self.client().get('/past-papers/csc241').text)
 
     def test_upload_and_pages(self):
